@@ -878,7 +878,7 @@ void GLCanvas3D::LayersEditing::adjust_layer_height_profile()
     bool nozzle_range_reset = false;
     PrintObject::update_layer_height_profile(*m_model_object, *m_slicing_parameters, m_layer_height_profile, nozzle_range_reset);
     if (nozzle_range_reset) {
-        wxGetApp().plater()->get_notification_manager()->push_plater_warning_notification(
+        m_canvas.plater()->get_notification_manager()->push_plater_warning_notification(
             _u8L("The variable layer height profile has been reset because some layer heights "
                  "exceed the allowed range of the current nozzle."));
     }
@@ -931,7 +931,7 @@ void GLCanvas3D::LayersEditing::generate_layer_height_texture()
         m_profile_dirty = true;
     }
     if (nozzle_range_reset) {
-        wxGetApp().plater()->get_notification_manager()->push_plater_warning_notification(
+        m_canvas.plater()->get_notification_manager()->push_plater_warning_notification(
             _u8L("The variable layer height profile has been reset because some layer heights "
                  "exceed the allowed range of the current nozzle."));
     }
@@ -958,7 +958,7 @@ void GLCanvas3D::LayersEditing::generate_layer_height_texture()
 void GLCanvas3D::LayersEditing::accept_changes(GLCanvas3D & canvas)
 {
     if (last_object_id >= 0) {
-        wxGetApp().plater()->take_snapshot("Variable layer height - Manual edit");
+        m_canvas.plater()->take_snapshot("Variable layer height - Manual edit");
         const_cast<ModelObject*>(m_model_object)->layer_height_profile.set(m_layer_height_profile);
         canvas.post_event(SimpleEvent(EVT_GLCANVAS_SCHEDULE_BACKGROUND_PROCESS));
         wxGetApp().obj_list()->update_info_items(last_object_id);
@@ -1059,7 +1059,7 @@ void GLCanvas3D::Labels::render(const std::vector<const ModelInstance*>& sorted_
 
     // Lambda to check print sequence of current plate
     auto get_plate_print_sequence = [&]() -> PrintSequence {
-        PartPlate* cur_plate = wxGetApp().plater()->get_partplate_list().get_curr_plate();
+        PartPlate* cur_plate = m_canvas.plater()->get_partplate_list().get_curr_plate();
         if (cur_plate) {
             PrintSequence plate_seq = cur_plate->get_print_seq();
             if (plate_seq != PrintSequence::ByDefault) {
@@ -1104,7 +1104,7 @@ void GLCanvas3D::Labels::render(const std::vector<const ModelInstance*>& sorted_
     // collect owners world bounding boxes and data from volumes
     std::vector<Owner> owners;
     const GLVolumeCollection& volumes = m_canvas.get_volumes();
-    PartPlate* cur_plate = wxGetApp().plater()->get_partplate_list().get_curr_plate();
+    PartPlate* cur_plate = m_canvas.plater()->get_partplate_list().get_curr_plate();
     for (const GLVolume* volume : volumes.volumes) {
         int obj_idx = volume->object_idx();
         if (0 <= obj_idx && obj_idx < (int)model->objects.size()) {
@@ -1689,7 +1689,7 @@ void GLCanvas3D::set_type(ECanvasType type)
                 } else if (cmd == "reset_cursor") {
                     set_cursor(ECursorType::Standard);
                 } else if (cmd == "zoom_to_volumes") {
-                    wxGetApp().plater()->mark_assemble_view_requires_zoom_to_volumes();
+                    m_plater->mark_assemble_view_requires_zoom_to_volumes();
                     m_dirty = true;
                     request_extra_frame();
                 } else if (cmd == "rebuild_assembly_bvh") {
@@ -1813,16 +1813,16 @@ void GLCanvas3D::on_change_color_mode(bool is_dark, bool reinit) {
     // ImGui Style
     wxGetApp().imgui()->on_change_color_mode(is_dark);
     // Notification
-    wxGetApp().plater()->get_notification_manager()->on_change_color_mode(is_dark);
+    m_plater->get_notification_manager()->on_change_color_mode(is_dark);
     // DailyTips Window
-    wxGetApp().plater()->get_dailytips()->on_change_color_mode(is_dark);
+    m_plater->get_dailytips()->on_change_color_mode(is_dark);
     // Preview Slider
     IMSlider *layers_slider = get_gcode_viewer().get_layers_slider();
     IMSlider *moves_slider  = get_gcode_viewer().get_moves_slider();
     if (layers_slider) layers_slider->on_change_color_mode(is_dark);
     if (moves_slider) moves_slider->on_change_color_mode(is_dark);
     // Partplate
-    wxGetApp().plater()->get_partplate_list().on_change_color_mode(is_dark);
+    m_plater->get_partplate_list().on_change_color_mode(is_dark);
 
     // Toolbar
     if (m_canvas_type == CanvasView3D) {
@@ -1834,7 +1834,7 @@ void GLCanvas3D::on_change_color_mode(bool is_dark, bool reinit) {
             if (p_main_toolbar) {
                 p_main_toolbar->set_icon_dirty();
             }
-            wxGetApp().plater()->get_collapse_toolbar().set_icon_dirty();
+            m_plater->get_collapse_toolbar().set_icon_dirty();
         }
     }
     if (m_canvas_type == CanvasAssembleView) {
@@ -2186,7 +2186,7 @@ void GLCanvas3D::toggle_sla_auxiliaries_visibility(bool visible, const ModelObje
 
     for (GLVolume* vol : m_volumes.volumes) {
         if (vol->composite_id.object_id >= 1000 &&
-            vol->composite_id.object_id < 1000 + wxGetApp().plater()->get_partplate_list().get_plate_count())
+            vol->composite_id.object_id < 1000 + m_plater->get_partplate_list().get_plate_count())
             continue; // the wipe tower
         if ((mo == nullptr || m_model->objects[vol->composite_id.object_id] == mo)
         && (instance_idx == -1 || vol->composite_id.instance_id == instance_idx)
@@ -2200,7 +2200,7 @@ void GLCanvas3D::toggle_model_objects_visibility(bool visible, const ModelObject
     for (GLVolume* vol : m_volumes.volumes) {
         // BBS: add partplate logic
         if (vol->composite_id.object_id >= 1000 &&
-            vol->composite_id.object_id < 1000 + wxGetApp().plater()->get_partplate_list().get_plate_count()) { // wipe tower
+            vol->composite_id.object_id < 1000 + m_plater->get_partplate_list().get_plate_count()) { // wipe tower
             vol->is_active = (visible && mo == nullptr);
         }
         else {
@@ -2376,7 +2376,7 @@ int GLCanvas3D::compute_assemble_ratio(const std::vector<GLVolume *> &         v
 
 void GLCanvas3D::refresh_isolated_volumes_notification()
 {
-    auto *notify_mgr = wxGetApp().plater() ? wxGetApp().plater()->get_notification_manager() : nullptr;
+    auto *notify_mgr = m_plater ? m_plater->get_notification_manager() : nullptr;
     if (s_isolated_volumes.empty()) {
         if (notify_mgr)
             notify_mgr->close_notification_of_type(NotificationType::BBLIsolatedVolumeInfo);
@@ -2396,7 +2396,7 @@ void GLCanvas3D::active_view() {
         m_assembly_steps->deal_once_when_enter_assembly_view();
         //show imgui message
         if (s_isolated_volumes.empty()) {
-            auto *notify_mgr = wxGetApp().plater() ? wxGetApp().plater()->get_notification_manager() : nullptr;
+            auto *notify_mgr = m_plater ? m_plater->get_notification_manager() : nullptr;
             if (notify_mgr)
                 notify_mgr->close_notification_of_type(NotificationType::BBLIsolatedVolumeInfo);
             s_isolated_notification_shown = false;
@@ -2595,7 +2595,7 @@ BoundingBoxf3 GLCanvas3D::volumes_bounding_box(bool limit_to_expand_plate) const
     BoundingBoxf3 expand_part_plate_list_box;
     bool          is_limit = limit_to_expand_plate;
     if (is_limit) {
-        auto        plate_list_box    = wxGetApp().plater()->get_partplate_list().get_bounding_box();
+        auto        plate_list_box    = m_plater->get_partplate_list().get_bounding_box();
         auto        horizontal_radius = 0.5 * sqrt(std::pow(plate_list_box.min[0] - plate_list_box.max[0], 2) + std::pow(plate_list_box.min[1] - plate_list_box.max[1], 2));
         const float scale             = 2;
         expand_part_plate_list_box.merge(plate_list_box.min - scale * Vec3d(horizontal_radius, horizontal_radius, 0));
@@ -2633,7 +2633,7 @@ BoundingBoxf3 GLCanvas3D::scene_bounding_box() const
 
     //BBS merge plate scene bounding box
     if (m_canvas_type == ECanvasType::CanvasView3D) {
-        PartPlateList& plate = wxGetApp().plater()->get_partplate_list();
+        PartPlateList& plate = m_plater->get_partplate_list();
         bb.merge(plate.get_bounding_box());
     }
 
@@ -2642,7 +2642,7 @@ BoundingBoxf3 GLCanvas3D::scene_bounding_box() const
 
 BoundingBoxf3 GLCanvas3D::plate_scene_bounding_box(int plate_idx) const
 {
-    PartPlate* plate = wxGetApp().plater()->get_partplate_list().get_plate(plate_idx);
+    PartPlate* plate = m_plater->get_partplate_list().get_plate(plate_idx);
 
     BoundingBoxf3 bb = plate->get_bounding_box(true);
     if (m_config != nullptr) {
@@ -2666,7 +2666,7 @@ bool GLCanvas3D::is_layers_editing_allowed() const
 
 void GLCanvas3D::reset_layer_height_profile()
 {
-    wxGetApp().plater()->take_snapshot("Variable layer height - Reset");
+    m_plater->take_snapshot("Variable layer height - Reset");
     m_layers_editing.reset_layer_height_profile(*this);
     m_layers_editing.state = LayersEditing::Completed;
     m_dirty = true;
@@ -2674,7 +2674,7 @@ void GLCanvas3D::reset_layer_height_profile()
 
 void GLCanvas3D::adaptive_layer_height_profile(float quality_factor)
 {
-    wxGetApp().plater()->take_snapshot("Variable layer height - Adaptive");
+    m_plater->take_snapshot("Variable layer height - Adaptive");
     m_layers_editing.adaptive_layer_height_profile(*this, quality_factor);
     m_layers_editing.state = LayersEditing::Completed;
     m_dirty = true;
@@ -2682,7 +2682,7 @@ void GLCanvas3D::adaptive_layer_height_profile(float quality_factor)
 
 void GLCanvas3D::smooth_layer_height_profile(const HeightProfileSmoothingParams& smoothing_params)
 {
-    wxGetApp().plater()->take_snapshot("Variable layer height - Smooth all");
+    m_plater->take_snapshot("Variable layer height - Smooth all");
     m_layers_editing.smooth_layer_height_profile(*this, smoothing_params);
     m_layers_editing.state = LayersEditing::Completed;
     m_dirty = true;
@@ -2758,11 +2758,11 @@ void GLCanvas3D::_exit_assembly_to_3d_view()
     if (m_canvas != nullptr)
         wxPostEvent(m_canvas, SimpleEvent(EVT_GLVIEWTOOLBAR_3D));
     const_cast<GLGizmosManager *>(&m_gizmos)->reset_all_states();
-    wxGetApp().plater()->get_view3D_canvas3D()->get_gizmos_manager().reset_all_states();
+    m_plater->get_view3D_canvas3D()->get_gizmos_manager().reset_all_states();
     GLVolume::explosion_ratio  = 1.0;
-    wxGetApp().plater()->get_view3D_canvas3D()->reload_scene(true);
+    m_plater->get_view3D_canvas3D()->reload_scene(true);
     {
-        GLCanvas3D *                          view_3d       = wxGetApp().plater()->get_view3D_canvas3D();
+        GLCanvas3D *                          view_3d       = m_plater->get_view3D_canvas3D();
         const auto& p_main_toolbar = view_3d->get_main_toolbar();
         if (!p_main_toolbar) { return; }
         std::shared_ptr<GLToolbarItem> assembly_item = p_main_toolbar->get_item("assembly_view");
@@ -2830,17 +2830,17 @@ void GLCanvas3D::zoom_to_plate(int plate_idx)
 {
     BoundingBoxf3 box;
     if (plate_idx == REQUIRES_ZOOM_TO_ALL_PLATE) {
-        box = wxGetApp().plater()->get_partplate_list().get_bounding_box();
+        box = m_plater->get_partplate_list().get_bounding_box();
         box.min.z() = 0.0;
         box.max.z() = 0.0;
         _zoom_to_box(box, DefaultCameraZoomToPlateMarginFactor);
     } else {
         PartPlate* plate = nullptr;
         if (plate_idx == REQUIRES_ZOOM_TO_CUR_PLATE) {
-            plate = wxGetApp().plater()->get_partplate_list().get_curr_plate();
+            plate = m_plater->get_partplate_list().get_curr_plate();
         }else {
-            assert(plate_idx >= 0 && plate_idx < wxGetApp().plater()->get_partplate_list().get_plate_count());
-            plate = wxGetApp().plater()->get_partplate_list().get_plate(plate_idx);
+            assert(plate_idx >= 0 && plate_idx < m_plater->get_partplate_list().get_plate_count());
+            plate = m_plater->get_partplate_list().get_plate(plate_idx);
         }
         box = plate->get_bounding_box(true);
         box.min.z() = 0.0;
@@ -2882,7 +2882,7 @@ void GLCanvas3D::select_view(const std::string& direction)
 
 void GLCanvas3D::select_plate()
 {
-    wxGetApp().plater()->get_partplate_list().select_plate_view();
+    m_plater->get_partplate_list().select_plate_view();
     if (m_canvas != nullptr)
         m_canvas->Refresh();
 }
@@ -2946,22 +2946,22 @@ float GLCanvas3D::get_main_toolbar_scale() const
 
 bool GLCanvas3D::is_collapse_toolbar_on_left() const
 {
-    auto state = wxGetApp().plater()->get_sidebar_docking_state();
+    auto state = m_plater->get_sidebar_docking_state();
     return state == Sidebar::Left;
 }
 
 float GLCanvas3D::get_collapse_toolbar_width() const
 {
-    GLToolbar &collapse_toolbar = wxGetApp().plater()->get_collapse_toolbar();
-    const auto state            = wxGetApp().plater()->get_sidebar_docking_state();
+    GLToolbar &collapse_toolbar = m_plater->get_collapse_toolbar();
+    const auto state            = m_plater->get_sidebar_docking_state();
 
     return state != Sidebar::None ? collapse_toolbar.get_width() : 0;
 }
 
 float GLCanvas3D::get_collapse_toolbar_height() const
 {
-    GLToolbar &collapse_toolbar = wxGetApp().plater()->get_collapse_toolbar();
-    const auto state            = wxGetApp().plater()->get_sidebar_docking_state();
+    GLToolbar &collapse_toolbar = m_plater->get_collapse_toolbar();
+    const auto state            = m_plater->get_sidebar_docking_state();
 
     return state != Sidebar::None ? collapse_toolbar.get_height() : 0;
 }
@@ -3035,7 +3035,7 @@ void GLCanvas3D::render(bool only_init)
 
 #if ENABLE_ENVIRONMENT_MAP
     if (wxGetApp().is_editor())
-        wxGetApp().plater()->init_environment_texture();
+        m_plater->init_environment_texture();
 #endif // ENABLE_ENVIRONMENT_MAP
 
     const Size& cnv_size = get_canvas_size();
@@ -3241,7 +3241,7 @@ void GLCanvas3D::render(bool only_init)
     // draw overlays
     _render_overlays();
 
-    if (wxGetApp().plater()->is_render_statistic_dialog_visible()) {
+    if (m_plater->is_render_statistic_dialog_visible()) {
         // Match the canvas tooltip styling: dark window background with white text,
         // no rounding/border, compact padding (see GLCanvas3D::Tooltip::render).
         ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
@@ -3271,11 +3271,11 @@ void GLCanvas3D::render(bool only_init)
     }
 
 #if ENABLE_PROJECT_DIRTY_STATE_DEBUG_WINDOW
-    if (wxGetApp().is_editor() && wxGetApp().plater()->is_view3D_shown())
-        wxGetApp().plater()->render_project_state_debug_window();
+    if (wxGetApp().is_editor() && m_plater->is_view3D_shown())
+        m_plater->render_project_state_debug_window();
 #endif // ENABLE_PROJECT_DIRTY_STATE_DEBUG_WINDOW
 
-    if (wxGetApp().plater()->is_render_statistic_dialog_visible()) {
+    if (m_plater->is_render_statistic_dialog_visible()) {
         camera.debug_render();
         camera.debug_frustum();
     }
@@ -3305,7 +3305,7 @@ void GLCanvas3D::render(bool only_init)
         }
 
 	    if (tooltip.empty())
-            tooltip = wxGetApp().plater()->get_collapse_toolbar().get_tooltip();
+            tooltip = m_plater->get_collapse_toolbar().get_tooltip();
 
         // Show tip when hovering an unprintable object volume.
         if (tooltip.empty() && !m_hover_volume_idxs.empty()) {
@@ -3333,7 +3333,7 @@ void GLCanvas3D::render(bool only_init)
         m_tooltip.render(position, *this);
     }
 
-    wxGetApp().plater()->get_mouse3d_controller().render_settings_dialog(*this);
+    m_plater->get_mouse3d_controller().render_settings_dialog(*this);
 
     float right_margin = SLIDER_DEFAULT_RIGHT_MARGIN;
     float bottom_margin = SLIDER_DEFAULT_BOTTOM_MARGIN;
@@ -3345,10 +3345,10 @@ void GLCanvas3D::render(bool only_init)
     const bool suppress_notifications = m_canvas_type == ECanvasType::CanvasAssembleView
         && m_assembly_steps && m_assembly_steps->is_play_or_export_mode();
     if (!suppress_notifications)
-        wxGetApp().plater()->get_notification_manager()->render_notifications(*this, get_overlay_window_width(), bottom_margin, right_margin);
+        m_plater->get_notification_manager()->render_notifications(*this, get_overlay_window_width(), bottom_margin, right_margin);
     if (m_canvas_type != ECanvasType::CanvasAssembleView) {
         const Size& cnv_size = get_canvas_size();
-        wxGetApp().plater()->get_dailytips()->render(cnv_size.get_width(), cnv_size.get_height());
+        m_plater->get_dailytips()->render(cnv_size.get_width(), cnv_size.get_height());
     }
 
     wxGetApp().imgui()->render();
@@ -3382,7 +3382,7 @@ void GLCanvas3D::render_thumbnail(ThumbnailData &         thumbnail_data,
                                   const ExtraThumbData&   extra_thumb_data)
 {
     ModelObjectPtrs &model_objects = m_model->objects;
-    std::vector<std::array<float, 4>> colors = wxGetApp().plater()->get_extruders_colors();
+    std::vector<std::array<float, 4>> colors = m_plater->get_extruders_colors();
     render_thumbnail(thumbnail_data, colors, w, h, thumbnail_params, model_objects, m_volumes, camera_type, camera_view_angle_type, for_picking, ban_light, extra_thumb_data);
 }
 
@@ -3425,7 +3425,7 @@ void GLCanvas3D::render_calibration_thumbnail(ThumbnailData& thumbnail_data, uns
     }
     auto& t_gcode_viewer = get_gcode_viewer();
     t_gcode_viewer.render_calibration_thumbnail(thumbnail_data, w, h, thumbnail_params,
-        wxGetApp().plater()->get_partplate_list(), *p_ogl_manager);
+        m_plater->get_partplate_list(), *p_ogl_manager);
 }
 
 //BBS
@@ -3781,7 +3781,7 @@ void GLCanvas3D::reload_scene(bool refresh_immediately, bool force_full_scene_re
     PrinterTechnology printer_technology = current_printer_technology();
 
     // BBS: support wipe tower for multi-plates
-    PartPlateList& ppl = wxGetApp().plater()->get_partplate_list();
+    PartPlateList& ppl = m_plater->get_partplate_list();
     int n_plates = ppl.get_plate_count();
     std::vector<int> volume_idxs_wipe_tower_old(n_plates, -1);
 
@@ -4159,7 +4159,7 @@ void GLCanvas3D::reload_scene(bool refresh_immediately, bool force_full_scene_re
             need_wipe_tower |= dynamic_cast<const ConfigOptionBool*>(dconfig.option("enable_wrapping_detection"))->value;
         }
 
-        if (wt && (need_wipe_tower || filaments_count > 1) && !wxGetApp().plater()->only_gcode_mode() && !wxGetApp().plater()->is_gcode_3mf()) {
+        if (wt && (need_wipe_tower || filaments_count > 1) && !m_plater->only_gcode_mode() && !m_plater->is_gcode_3mf()) {
             for (int plate_id = 0; plate_id < n_plates; plate_id++) {
                 // If print ByObject and there is only one object in the plate, the wipe tower is allowed to be generated.
                 PartPlate* part_plate = ppl.get_plate(plate_id);
@@ -4190,7 +4190,7 @@ void GLCanvas3D::reload_scene(bool refresh_immediately, bool force_full_scene_re
                 // First-time tower materialization on this plate: its position is still a raw
                 // machine default, so run avoidance and persist it. Skipped while loading a
                 // project since the 3mf's tower config isn't fully restored here yet.
-                const bool is_loading_project = wxGetApp().plater()->is_loading_project();
+                const bool is_loading_project = m_plater->is_loading_project();
                 if (!plate_had_wipe_tower[plate_id] && !is_loading_project) {
                     Vec3d avoided_pos, avoided_size;
                     const DynamicPrintConfig full_cfg_for_avoid = wxGetApp().preset_bundle->full_config();
@@ -4276,7 +4276,7 @@ void GLCanvas3D::reload_scene(bool refresh_immediately, bool force_full_scene_re
                         ConfigOptionFloats *wtx = proj_cfg.opt<ConfigOptionFloats>("wipe_tower_x");
                         ConfigOptionFloats *wty = proj_cfg.opt<ConfigOptionFloats>("wipe_tower_y");
                         if (wtx && wty) {
-                            ensure_wipe_tower_clears_forbidden_regions(*part_plate, plate_id, wxGetApp().plater()->model(), ppl, *wtx, *wty, full_cfg, &wipe_tower_size);
+                            ensure_wipe_tower_clears_forbidden_regions(*part_plate, plate_id, m_plater->model(), ppl, *wtx, *wty, full_cfg, &wipe_tower_size);
                             // ensure may have rewritten the config; refresh the locals used for rendering below.
                             x = wtx->get_at(plate_id);
                             y = wty->get_at(plate_id);
@@ -4332,7 +4332,7 @@ void GLCanvas3D::reload_scene(bool refresh_immediately, bool force_full_scene_re
         _update_slice_error_status();
         // covers wipe tower changes with no instance add/remove
         if (wxGetApp().is_editor())
-            wxGetApp().plater()->on_plate_layout_changed();
+            m_plater->on_plate_layout_changed();
         // checks for geometry outside the print volume to render it accordingly
         if (!m_volumes.empty()) {
             ModelInstanceEPrintVolumeState state;
@@ -4342,9 +4342,9 @@ void GLCanvas3D::reload_scene(bool refresh_immediately, bool force_full_scene_re
             const bool fullyOut = (state == ModelInstanceEPrintVolumeState::ModelInstancePVS_Fully_Outside);
            // const bool objectLimited = (state == ModelInstanceEPrintVolumeState::ModelInstancePVS_Limited);
 
-            PartPlate *cur_plate  = wxGetApp().plater()->get_partplate_list().get_curr_plate();
+            PartPlate *cur_plate  = m_plater->get_partplate_list().get_curr_plate();
             bool show_read_wipe_tower = cur_plate->fff_print()->is_step_done(psWipeTower);
-            bool       wipe_tower_outside   = m_volumes.check_wipe_tower_outside_state(m_bed.build_volume(), wxGetApp().plater()->get_partplate_list().get_curr_plate_index());
+            bool       wipe_tower_outside   = m_volumes.check_wipe_tower_outside_state(m_bed.build_volume(), m_plater->get_partplate_list().get_curr_plate_index());
             bool show_wipe_tower_outside_error = show_read_wipe_tower ? !wipe_tower_outside : false;
             _set_warning_notification(EWarning::PrimeTowerOutside, show_wipe_tower_outside_error);
 
@@ -4374,7 +4374,7 @@ void GLCanvas3D::reload_scene(bool refresh_immediately, bool force_full_scene_re
 
             bool filament_printable = cur_plate->check_filament_printable(full_config_temp, filament_printable_error_msg);
             // Held until the post-load printer sync is done, which re-runs this on the synced nozzles.
-            if (!wxGetApp().plater()->is_syncing_printer_after_load())
+            if (!m_plater->is_syncing_printer_after_load())
                 _set_warning_notification(EWarning::FilamentPrintableError, !filament_printable && !tpu285_missing);
 
             bool mix_pla_and_petg = cur_plate->check_mixture_of_pla_and_petg(full_config_temp);
@@ -4453,7 +4453,7 @@ void GLCanvas3D::reload_scene(bool refresh_immediately, bool force_full_scene_re
 #endif
     }
 
-    wxGetApp().plater()->get_partplate_list().reset_thumbnail_assembly_view_data();//reload scene
+    m_plater->get_partplate_list().reset_thumbnail_assembly_view_data();//reload scene
 
     // Re-apply the assembly view's keyframe display mode after every full
     if (m_canvas_type == ECanvasType::CanvasAssembleView && m_assembly_steps)
@@ -4504,7 +4504,7 @@ void GLCanvas3D::set_shells_on_previewing(bool is_preview)
 //BBS: add only gcode mode
 void GLCanvas3D::load_gcode_preview(const GCodeProcessorResult& gcode_result, const std::vector<std::string>& str_tool_colors, bool only_gcode)
 {
-    PartPlateList& partplate_list = wxGetApp().plater()->get_partplate_list();
+    PartPlateList& partplate_list = m_plater->get_partplate_list();
     PartPlate* plate = partplate_list.get_curr_plate();
     const std::vector<BoundingBoxf3>& exclude_bounding_box = plate->get_exclude_areas();
 
@@ -4512,14 +4512,14 @@ void GLCanvas3D::load_gcode_preview(const GCodeProcessorResult& gcode_result, co
     //when load gcode directly, it is too late
     auto& t_gcode_viewer = get_gcode_viewer();
     t_gcode_viewer.init(wxGetApp().get_mode(), wxGetApp().preset_bundle);
-    t_gcode_viewer.load(gcode_result, *this->fff_print(), wxGetApp().plater()->build_volume(), exclude_bounding_box,
+    t_gcode_viewer.load(gcode_result, *this->fff_print(), m_plater->build_volume(), exclude_bounding_box,
         m_initialized, wxGetApp().get_mode(), only_gcode);
 
     if (wxGetApp().is_editor()) {
         plate->update_toolpath_heat_soak_level(gcode_result);
         //BBS: always load shell at preview, do this in load_shells
         _update_slice_error_status();
-        wxGetApp().plater()->on_plate_layout_changed();
+        m_plater->on_plate_layout_changed();
     }
 
     t_gcode_viewer.refresh(gcode_result, str_tool_colors);
@@ -4658,15 +4658,15 @@ bool GLCanvas3D::_do_idle_work()
     }
     // BBS
     //m_dirty |= wxGetApp().plater()->get_view_toolbar().update_items_state();
-    m_dirty |= wxGetApp().plater()->sidebar().get_update_3d_state();
-    if (wxGetApp().plater()->sidebar().get_update_3d_state()) {
-        wxGetApp().plater()->sidebar().cancel_update_3d_state();
+    m_dirty |= m_plater->sidebar().get_update_3d_state();
+    if (m_plater->sidebar().get_update_3d_state()) {
+        m_plater->sidebar().cancel_update_3d_state();
     }
-    m_dirty |= wxGetApp().plater()->get_collapse_toolbar().update_items_state();
-    bool mouse3d_controller_applied = wxGetApp().plater()->get_mouse3d_controller().apply(get_active_camera());
+    m_dirty |= m_plater->get_collapse_toolbar().update_items_state();
+    bool mouse3d_controller_applied = m_plater->get_mouse3d_controller().apply(get_active_camera());
     m_dirty |= mouse3d_controller_applied;
-    m_dirty |= wxGetApp().plater()->get_notification_manager()->update_notifications(*this);
-    auto gizmo = wxGetApp().plater()->get_view3D_canvas3D()->get_gizmos_manager().get_current();
+    m_dirty |= m_plater->get_notification_manager()->update_notifications(*this);
+    auto gizmo = m_plater->get_view3D_canvas3D()->get_gizmos_manager().get_current();
     if (gizmo != nullptr) m_dirty |= gizmo->update_items_state();
 #if ENABLE_ENHANCED_IMGUI_SLIDER_FLOAT
     // ImGuiWrapper::m_requires_extra_frame may have been set by a render made outside of the OnIdle mechanism
@@ -4822,7 +4822,7 @@ void GLCanvas3D::on_char(wxKeyEvent& evt)
                 // On OSX use Cmd+Shift+M to "Show/Hide 3Dconnexion devices settings dialog"
                 if ((evt.GetModifiers() & shiftMask) != 0) {
 #endif // __APPLE__
-                    Mouse3DController &controller = wxGetApp().plater()->get_mouse3d_controller();
+                    Mouse3DController &controller = m_plater->get_mouse3d_controller();
                     controller.show_settings_dialog(!controller.is_settings_dialog_shown());
                     m_dirty = true;
 #ifdef __APPLE__
@@ -4916,7 +4916,7 @@ void GLCanvas3D::on_char(wxKeyEvent& evt)
         case WXK_CONTROL_W:
 #endif /* __APPLE__ */
         {
-            wxGetApp().plater()->reset_window_layout();
+            m_plater->reset_window_layout();
             break;
         }
         case '0': {
@@ -4978,7 +4978,7 @@ void GLCanvas3D::on_char(wxKeyEvent& evt)
                 if (m_gizmos.get_current_type() != GLGizmosManager::MmuSegmentation) {
                     // Assembly view owns an independent model; route the shortcut there.
                     if (m_canvas_type == ECanvasType::CanvasAssembleView)
-                        wxGetApp().plater()->change_extruder_for_assemble_selection(10);
+                        m_plater->change_extruder_for_assemble_selection(10);
                     else if (obj_list != nullptr)
                         obj_list->set_extruder_for_selected_items(10);
                 }
@@ -5226,18 +5226,18 @@ void GLCanvas3D::on_key(wxKeyEvent& evt)
             if (evt.GetEventType() == wxEVT_KEY_UP) {
                 if (evt.ShiftDown() && evt.ControlDown() && keyCode == WXK_SPACE) {
 #if !BBL_RELEASE_TO_PUBLIC
-                    wxGetApp().plater()->toggle_render_statistic_dialog();
+                    m_plater->toggle_render_statistic_dialog();
                     m_dirty = true;
 #endif
                 } else if ((evt.ShiftDown() && evt.ControlDown() && keyCode == WXK_RETURN) ||
                     evt.ShiftDown() && evt.AltDown() && keyCode == WXK_RETURN) {
-                    wxGetApp().plater()->toggle_show_wireframe();
+                    m_plater->toggle_show_wireframe();
                     m_dirty = true;
                 } else if ((evt.ShiftDown() && evt.ControlDown() && keyCode == 'T')) {
-                    wxGetApp().plater()->toggle_text_cs();
+                    m_plater->toggle_text_cs();
                     m_dirty = true;
                 } else if ((evt.ShiftDown() && evt.ControlDown() && keyCode == 'L')) {
-                    wxGetApp().plater()->toggle_non_manifold_edges();
+                    m_plater->toggle_non_manifold_edges();
                     m_dirty = true;
                 }
                 else if (m_tab_down && keyCode == WXK_TAB && !evt.HasAnyModifiers()) {
@@ -5465,7 +5465,7 @@ void GLCanvas3D::on_mouse_wheel(wxMouseEvent& evt)
     DocumentWindowScope document_scope(m_plater != nullptr ? m_plater->main_frame() : nullptr);
 #ifdef WIN32
     // Try to filter out spurious mouse wheel events comming from 3D mouse.
-    if (wxGetApp().plater()->get_mouse3d_controller().process_mouse_wheel())
+    if (m_plater->get_mouse3d_controller().process_mouse_wheel())
         return;
 #endif
 
@@ -5610,7 +5610,7 @@ void GLCanvas3D::on_set_color_timer(wxTimerEvent& evt)
     if (m_gizmos.get_current_type() != GLGizmosManager::MmuSegmentation && m_color_input_value > 0) {
         // Assembly view owns an independent model; route the shortcut to it instead of the prepare-side list.
         if (m_canvas_type == ECanvasType::CanvasAssembleView)
-            wxGetApp().plater()->change_extruder_for_assemble_selection(m_color_input_value);
+            m_plater->change_extruder_for_assemble_selection(m_color_input_value);
         else
             obj_list->set_extruder_for_selected_items(m_color_input_value);
     }
@@ -5772,7 +5772,7 @@ void GLCanvas3D::on_mouse(wxMouseEvent& evt)
     _ensure_render_fallback_running();
 #endif
     // BBS: single snapshot
-    Plater::SingleSnapshot single(wxGetApp().plater());
+    Plater::SingleSnapshot single(m_plater);
 
 #if ENABLE_RETINA_GL
     const float scale = m_retina_helper->get_scale_factor();
@@ -5836,7 +5836,7 @@ void GLCanvas3D::on_mouse(wxMouseEvent& evt)
         }
     }
 
-    if (wxGetApp().plater()->get_collapse_toolbar().on_mouse(evt, *this)) {
+    if (m_plater->get_collapse_toolbar().on_mouse(evt, *this)) {
         if (evt.LeftUp() || evt.MiddleUp() || evt.RightUp())
             mouse_up_cleanup();
         m_mouse.set_start_position_3D_as_invalid();
@@ -6119,7 +6119,7 @@ void GLCanvas3D::on_mouse(wxMouseEvent& evt)
                             int volume_idx = get_first_hover_volume_idx();
                             BoundingBoxf3 volume_bbox = m_volumes.volumes[volume_idx]->transformed_bounding_box();
                             volume_bbox.offset(1.0);
-                            const Camera& camera = wxGetApp().plater()->get_picking_camera();
+                            const Camera& camera = m_plater->get_picking_camera();
                             m_mouse.scene_position = _mouse_to_3d(camera, { 0, 1 }, nullptr, OpenGLManager::s_picking_frame);
                             if (volume_bbox.contains(m_mouse.scene_position) && !m_selection.is_any_connector()) {
                                 m_volumes.volumes[volume_idx]->hover = GLVolume::HS_None;
@@ -6350,7 +6350,7 @@ void GLCanvas3D::on_mouse(wxMouseEvent& evt)
         else if (evt.LeftUp() && !m_mouse.rotating && !m_mouse.panning && m_picking_enabled && !m_hover_plate_idxs.empty() && (m_canvas_type == CanvasView3D) && !is_layers_editing_enabled())
         {
                 int hover_idx = m_hover_plate_idxs.front();
-                wxGetApp().plater()->select_plate_by_hover_id(hover_idx);
+                m_plater->select_plate_by_hover_id(hover_idx);
                 //wxGetApp().plater()->get_partplate_list().select_plate_view();
                 //deselect all the objects
                 if (m_gizmos.get_current_type() != GLGizmosManager::MeshBoolean && m_hover_volume_idxs.empty()) {
@@ -6397,7 +6397,7 @@ void GLCanvas3D::on_mouse(wxMouseEvent& evt)
             //BBS change plate selection
             if (!m_hover_plate_idxs.empty() && (m_canvas_type == CanvasView3D) && !m_mouse.dragging) {
                 int hover_idx = m_hover_plate_idxs.front();
-                wxGetApp().plater()->select_plate_by_hover_id(hover_idx, true);
+                m_plater->select_plate_by_hover_id(hover_idx, true);
                 if (m_hover_volume_idxs.empty())
                     deselect_all();
                 render();
@@ -6461,7 +6461,7 @@ void GLCanvas3D::on_mouse(wxMouseEvent& evt)
                 if (type == GLGizmosManager::EType::Text)
                     m_gizmos.open_gizmo(GLGizmosManager::EType::Text); // close text
                 wxGetApp().obj_list()->update_selections();
-                Plater::TakeSnapshot snapshot(wxGetApp().plater(), "Edit existed text by double click");
+                Plater::TakeSnapshot snapshot(m_plater, "Edit existed text by double click");
                 m_gizmos.open_gizmo(GLGizmosManager::EType::Text);
                 return;
             }
@@ -6630,13 +6630,13 @@ void GLCanvas3D::do_move(const std::string &snapshot_type,bool force_volume_move
         return;
 
     if (!snapshot_type.empty())
-        wxGetApp().plater()->take_snapshot(snapshot_type);
+        m_plater->take_snapshot(snapshot_type);
 
     std::set<std::pair<int, int>> done;  // keeps track of modified instances
     bool object_moved = false;
 
     // BBS: support wipe-tower for multi-plates
-    int n_plates = wxGetApp().plater()->get_partplate_list().get_plate_count();
+    int n_plates = m_plater->get_partplate_list().get_plate_count();
     std::vector<Vec3d> wipe_tower_origins(n_plates, Vec3d::Zero());
 
     Selection::EMode selection_mode = m_selection.get_mode();
@@ -6711,7 +6711,7 @@ void GLCanvas3D::do_move(const std::string &snapshot_type,bool force_volume_move
         wxGetApp().obj_list()->update_info_items(static_cast<size_t>(i.first));
     }
     //BBS: nofity object list to update
-    wxGetApp().plater()->sidebar().obj_list()->update_plate_values_for_items();
+    m_plater->sidebar().obj_list()->update_plate_values_for_items();
 
     if (object_moved)
         post_event(SimpleEvent(EVT_GLCANVAS_INSTANCE_MOVED));
@@ -6722,7 +6722,7 @@ void GLCanvas3D::do_move(const std::string &snapshot_type,bool force_volume_move
         if (wipe_tower_origin == Vec3d::Zero())
             continue;
 
-        PartPlateList& ppl = wxGetApp().plater()->get_partplate_list();
+        PartPlateList& ppl = m_plater->get_partplate_list();
         DynamicConfig& proj_cfg = wxGetApp().preset_bundle->project_config;
         Vec3d plate_origin = ppl.get_plate(plate_id)->get_origin();
         ConfigOptionFloat wipe_tower_x(wipe_tower_origin(0) - plate_origin(0));
@@ -6748,7 +6748,7 @@ void GLCanvas3D::do_rotate(const std::string& snapshot_type)
     if (!_allow_sync_in_assemble_view())
         return;
     if (!snapshot_type.empty())
-        wxGetApp().plater()->take_snapshot(snapshot_type);
+        m_plater->take_snapshot(snapshot_type);
 
     // stores current min_z of instances
     std::map<std::pair<int, int>, double> min_zs;
@@ -6832,7 +6832,7 @@ void GLCanvas3D::do_rotate(const std::string& snapshot_type)
         }
     }
     //BBS: nofity object list to update
-    wxGetApp().plater()->sidebar().obj_list()->update_plate_values_for_items();
+    m_plater->sidebar().obj_list()->update_plate_values_for_items();
 
     if (!done.empty())
         post_event(SimpleEvent(EVT_GLCANVAS_INSTANCE_ROTATED));
@@ -6848,7 +6848,7 @@ void GLCanvas3D::do_scale(const std::string& snapshot_type)
         return;
 
     if (!snapshot_type.empty())
-        wxGetApp().plater()->take_snapshot(snapshot_type);
+        m_plater->take_snapshot(snapshot_type);
 
     // stores current min_z of instances
     std::map<std::pair<int, int>, double> min_zs;
@@ -6919,9 +6919,9 @@ void GLCanvas3D::do_scale(const std::string& snapshot_type)
         wxGetApp().obj_list()->update_info_items(static_cast<size_t>(i.first));
     }
     //BBS: nofity object list to update
-    wxGetApp().plater()->sidebar().obj_list()->update_plate_values_for_items();
+    m_plater->sidebar().obj_list()->update_plate_values_for_items();
     //BBS: notify object info update
-    wxGetApp().plater()->show_object_info();
+    m_plater->show_object_info();
 
     if (!done.empty())
         post_event(SimpleEvent(EVT_GLCANVAS_INSTANCE_SCALED));
@@ -6934,7 +6934,7 @@ void GLCanvas3D::do_scale(const std::string& snapshot_type)
 void GLCanvas3D::do_flatten(const Vec3d& normal, const std::string& snapshot_type)
 {
     if (!snapshot_type.empty())
-        wxGetApp().plater()->take_snapshot(snapshot_type);
+        m_plater->take_snapshot(snapshot_type);
 
     m_selection.flattening_rotate(normal);
     do_rotate(""); // avoid taking another snapshot
@@ -6961,7 +6961,7 @@ void GLCanvas3D::do_mirror(const std::string& snapshot_type)
         return;
 
     if (!snapshot_type.empty())
-        wxGetApp().plater()->take_snapshot(snapshot_type);
+        m_plater->take_snapshot(snapshot_type);
 
     // stores current min_z of instances
     std::map<std::pair<int, int>, double> min_zs;
@@ -7025,14 +7025,14 @@ void GLCanvas3D::do_mirror(const std::string& snapshot_type)
         wxGetApp().obj_list()->update_info_items(static_cast<size_t>(i.first));
 
         //BBS: notify instance updates to part plater list
-        PartPlateList &plate_list = wxGetApp().plater()->get_partplate_list();
+        PartPlateList &plate_list = m_plater->get_partplate_list();
         plate_list.notify_instance_update(i.first, i.second);
 
         //BBS: nofity object list to update
-        wxGetApp().plater()->sidebar().obj_list()->update_plate_values_for_items();
+        m_plater->sidebar().obj_list()->update_plate_values_for_items();
     }
     //BBS: nofity object list to update
-    wxGetApp().plater()->sidebar().obj_list()->update_plate_values_for_items();
+    m_plater->sidebar().obj_list()->update_plate_values_for_items();
 
     post_event(SimpleEvent(EVT_GLCANVAS_SCHEDULE_BACKGROUND_PROCESS));
 
@@ -7113,7 +7113,7 @@ GLCanvas3D::WipeTowerInfo GLCanvas3D::get_wipe_tower_info(int plate_idx) const
             wti.m_bb.translate(to_2d(bb.min));
 
             // BBS: the wipe tower pos might be outside bed
-            PartPlate* plate = wxGetApp().plater()->get_partplate_list().get_plate(plate_idx);
+            PartPlate* plate = m_plater->get_partplate_list().get_plate(plate_idx);
             Vec2d plate_size = plate->get_size();
             wti.m_pos.x() = std::clamp(wti.m_pos.x(), 0.0, plate_size(0) - wti.m_bb.size().x());
             wti.m_pos.y() = std::clamp(wti.m_pos.y(), 0.0, plate_size(1) - wti.m_bb.size().y());
@@ -7144,7 +7144,7 @@ double GLCanvas3D::get_size_proportional_to_max_bed_size(double factor) const
 //BBS
 std::vector<Vec2f> GLCanvas3D::get_empty_cells(const Vec2f start_point, const Vec2f step)
 {
-    PartPlate* plate = wxGetApp().plater()->get_partplate_list().get_curr_plate();
+    PartPlate* plate = m_plater->get_partplate_list().get_curr_plate();
     BoundingBoxf3 build_volume = plate->get_build_volume();
     Vec2d vmin(build_volume.min.x(), build_volume.min.y()), vmax(build_volume.max.x(), build_volume.max.y());
     BoundingBoxf bbox(vmin, vmax);
@@ -7346,7 +7346,7 @@ void GLCanvas3D::update_sequential_clearance()
 
     // calculates instances 2d hulls (see also: Print::sequential_print_horizontal_clearance_valid())
     //BBS: add the height logic
-    PartPlate* plate = wxGetApp().plater()->get_partplate_list().get_curr_plate();
+    PartPlate* plate = m_plater->get_partplate_list().get_curr_plate();
     Polygons polygons;
     std::vector<std::pair<Polygon, float>> height_polygons;
     polygons.reserve(instances_count);
@@ -7493,7 +7493,7 @@ void GLCanvas3D::update_compacted_wipe_tower_clearance()
     if (config.print_sequence != PrintSequence::ByLayer || ! wipe_tower_sparse_layers_skipped(config) || ! print->has_wipe_tower())
         return;
 
-    PartPlateList &plate_list = wxGetApp().plater()->get_partplate_list();
+    PartPlateList &plate_list = m_plater->get_partplate_list();
     PartPlate     *plate      = plate_list.get_curr_plate();
     if (plate == nullptr)
         return;
@@ -7681,8 +7681,8 @@ bool GLCanvas3D::_render_orient_menu(float left, float right, float bottom, floa
     ImGui::Separator();
 
     if (imgui->button(_L("Orient"))) {
-        wxGetApp().plater()->set_prepare_state(Job::PREPARE_STATE_DEFAULT);
-        wxGetApp().plater()->orient();
+        m_plater->set_prepare_state(Job::PREPARE_STATE_DEFAULT);
+        m_plater->orient();
     }
 
     ImGui::SameLine();
@@ -7827,8 +7827,8 @@ bool GLCanvas3D::_render_arrange_menu(float left, float toolbar_height)
     ImGui::Separator();
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(15.0f, 10.0f));
     if (imgui->button(_L("Arrange"))) {
-        wxGetApp().plater()->set_prepare_state(Job::PREPARE_STATE_DEFAULT);
-        wxGetApp().plater()->arrange();
+        m_plater->set_prepare_state(Job::PREPARE_STATE_DEFAULT);
+        m_plater->arrange();
     }
 
     ImGui::SameLine();
@@ -8103,7 +8103,7 @@ void GLCanvas3D::_switch_toolbars_icon_filename()
         p_main_toolbar->set_dark_mode_enabled(m_is_dark);
     }
 
-    wxGetApp().plater()->get_collapse_toolbar().init(background_data);
+    m_plater->get_collapse_toolbar().init(background_data);
 
 }
 bool GLCanvas3D::_init_toolbars()
@@ -8198,7 +8198,7 @@ bool GLCanvas3D::_init_main_toolbar()
         item.tooltip = _utf8(L("Add")) + " [" + GUI::shortkey_ctrl_prefix() + "I]";
         item.sprite_id = sprite_id++;
         item.left.action_callback = [this]() { if (m_canvas != nullptr) wxPostEvent(m_canvas, SimpleEvent(EVT_GLTOOLBAR_ADD)); };
-        item.enabling_callback = []()->bool {return wxGetApp().plater()->can_add_model(); };
+        item.enabling_callback = [this]()->bool {return m_plater->can_add_model(); };
         if (!p_main_toolbar->add_item(item))
             return false;
 
@@ -8210,7 +8210,7 @@ bool GLCanvas3D::_init_main_toolbar()
         item.sprite_id = sprite_id++;
         item.continuous_click = true;
         item.left.action_callback = [this]() { if (m_canvas != nullptr) wxPostEvent(m_canvas, SimpleEvent(EVT_GLTOOLBAR_ADD_PLATE)); };
-        item.enabling_callback = []()->bool {return wxGetApp().plater()->can_add_plate(); };
+        item.enabling_callback = [this]()->bool {return m_plater->can_add_plate(); };
         if (!p_main_toolbar->add_item(item))
             return false;
 
@@ -8221,14 +8221,14 @@ bool GLCanvas3D::_init_main_toolbar()
         item.tooltip = _utf8(L("Auto orient"));
         item.sprite_id = sprite_id++;
         item.left.render_callback = nullptr;
-        item.enabling_callback = []()->bool { return wxGetApp().plater()->can_do_ui_job(); };
+        item.enabling_callback = [this]()->bool { return m_plater->can_do_ui_job(); };
         item.left.toggable = false;  // allow right mouse click
         //BBS: GUI refactor: adjust the main toolbar position
         item.left.action_callback = [this]() {
             if (m_canvas != nullptr)
             {
-                wxGetApp().plater()->set_prepare_state(Job::PREPARE_STATE_DEFAULT);
-                wxGetApp().plater()->orient();
+                m_plater->set_prepare_state(Job::PREPARE_STATE_DEFAULT);
+                m_plater->orient();
                 //BBS do not show orient menu
                 //_render_orient_menu(left, right, bottom, top);
                 NetworkAgent* agent = GUI::wxGetApp().getAgent();
@@ -8250,7 +8250,7 @@ bool GLCanvas3D::_init_main_toolbar()
                 if (agent) agent->track_update_property("auto_arrange", std::to_string(++auto_arrange_count));
             }
             };
-        item.enabling_callback = []()->bool { return wxGetApp().plater()->can_do_ui_job(); };
+        item.enabling_callback = [this]()->bool { return m_plater->can_do_ui_job(); };
         item.left.toggable = true;
         //BBS: GUI refactor: adjust the main toolbar position
         item.left.render_callback = [this](float left, float right, float bottom, float top, float toolbar_height) {
@@ -8289,7 +8289,7 @@ bool GLCanvas3D::_init_main_toolbar()
 
             return res;
             };
-        layers_editing_item.enabling_callback = []()->bool { return wxGetApp().plater()->can_layers_editing(); };
+        layers_editing_item.enabling_callback = [this]()->bool { return m_plater->can_layers_editing(); };
         layers_editing_item.left.toggable = true;
         if (!p_main_toolbar->add_item(layers_editing_item))
             return false;
@@ -8334,7 +8334,7 @@ bool GLCanvas3D::_init_main_toolbar()
                 };
             item.visibility_callback = GLToolbarItem::Default_Visibility_Callback;
             item.left.toggable = false;
-            item.enabling_callback = []()->bool { return wxGetApp().plater()->can_split_to_objects(); };
+            item.enabling_callback = [this]()->bool { return m_plater->can_split_to_objects(); };
             p_main_toolbar->add_item(item);
 
             item.name = "splitvolumes";
@@ -8353,7 +8353,7 @@ bool GLCanvas3D::_init_main_toolbar()
                 }
                 };
             item.visibility_callback = GLToolbarItem::Default_Visibility_Callback;
-            item.enabling_callback = []()->bool { return wxGetApp().plater()->can_split_to_volumes(); };
+            item.enabling_callback = [this]()->bool { return m_plater->can_split_to_volumes(); };
             p_main_toolbar->add_item(item);
         }
     };
@@ -8431,7 +8431,7 @@ bool GLCanvas3D::_init_main_toolbar()
             item.visible = true;
             item.visibility_callback = [this]()->bool { return true; };
             item.enabling_callback = [this]()->bool {
-                return wxGetApp().plater()->has_assmeble_view();
+                return m_plater->has_assmeble_view();
                 };
             item.b_collapsible = false;
             if (!p_main_toolbar->add_item(item))
@@ -8461,7 +8461,7 @@ bool GLCanvas3D::_init_assembly_view_thumbnail()
 }
 
 void GLCanvas3D::_update_select_plate_toolbar_stats_item(bool force_selected) {
-    PartPlateList& plate_list = wxGetApp().plater()->get_partplate_list();
+    PartPlateList& plate_list = m_plater->get_partplate_list();
     if (plate_list.get_nonempty_plate_list().size() > 1)
         m_sel_plate_toolbar.show_stats_item = true;
     else
@@ -8478,7 +8478,7 @@ bool GLCanvas3D::_update_imgui_select_plate_toolbar()
         return false;
     }
 
-    const auto& p_plater = wxGetApp().plater();
+    const auto& p_plater = m_plater;
     if (!p_plater) {
         return false;
     }
@@ -8516,7 +8516,7 @@ bool GLCanvas3D::_update_imgui_select_plate_toolbar()
 bool GLCanvas3D::_update_assembly_view_thumbnail()
 {
     if (!m_assembly_view_thumbnail.is_enabled()) { return false; }
-    Plater *plater = wxGetApp().plater();
+    Plater *plater = m_plater;
     if (!plater) { return false; }
 
     PartPlateList &partplate_list               = plater->get_partplate_list();
@@ -8623,7 +8623,7 @@ bool GLCanvas3D::_init_view_toolbar()
 
 bool GLCanvas3D::_init_collapse_toolbar()
 {
-    return wxGetApp().plater()->init_collapse_toolbar();
+    return m_plater->init_collapse_toolbar();
 }
 
 bool GLCanvas3D::_set_current(bool force_update)
@@ -8700,7 +8700,7 @@ BoundingBoxf3 GLCanvas3D::_max_bounding_box(bool include_gizmos, bool include_be
 
     bb.merge(include_bed_model ? m_bed.extended_bounding_box() : m_bed.build_volume().bounding_volume());
     if (include_plates) {
-        bb.merge(wxGetApp().plater()->get_partplate_list().get_bounding_box());
+        bb.merge(m_plater->get_partplate_list().get_bounding_box());
     }
 
     if (m_canvas_type == CanvasPreview) {
@@ -8719,7 +8719,7 @@ BoundingBoxf3 GLCanvas3D::_max_bounding_box(bool include_gizmos, bool include_be
     const Print *print = fff_print();
     if ((m_canvas_type == CanvasView3D) && print != nullptr && should_show_height_limit_lines(*print)) {
         float height_to_lid, height_to_rod;
-        wxGetApp().plater()->get_partplate_list().get_height_limits(height_to_lid, height_to_rod);
+        m_plater->get_partplate_list().get_height_limits(height_to_lid, height_to_rod);
         bb.max.z() = std::max(bb.max.z(), (double)height_to_lid);
     }
 
@@ -8737,7 +8737,7 @@ void GLCanvas3D::_update_camera_zoom(double target_zoom, const Point& anchor)
     Camera& camera = get_active_camera();
     if (!wxGetApp().app_config->get_bool("zoom_to_mouse")) {
         PartPlate* plate = m_canvas_type == CanvasPreview ?
-                           wxGetApp().plater()->get_partplate_list().get_curr_plate() : nullptr;
+                           m_plater->get_partplate_list().get_curr_plate() : nullptr;
         if (plate == nullptr) {
             camera.set_zoom(target_zoom);
         } else {
@@ -8779,10 +8779,10 @@ std::optional<Vec3d> GLCanvas3D::_get_camera_orbit_target() const
         return volumes_bounding_box(is_volumes_limit_to_expand_plate()).center();
     }
 
-    if (wxGetApp().plater() == nullptr)
+    if (m_plater == nullptr)
         return std::nullopt;
 
-    PartPlate *plate = wxGetApp().plater()->get_partplate_list().get_curr_plate();
+    PartPlate *plate = m_plater->get_partplate_list().get_curr_plate();
     if (plate)
         return plate->get_bounding_box().center();
 
@@ -8801,7 +8801,7 @@ Camera &GLCanvas3D::get_active_camera()
     /*if (m_canvas_type == CanvasThumbnailView) {
         return wxGetApp().plater()->get_thumbnail_camera();
     } else {*/
-        return wxGetApp().plater()->get_camera(); // global camera
+        return m_plater->get_camera(); // global camera
     //}
 }
 
@@ -8810,12 +8810,12 @@ const Camera &GLCanvas3D::get_active_camera() const
     /*if (m_canvas_type == CanvasThumbnailView) {
         return wxGetApp().plater()->get_thumbnail_camera();
     } else {*/
-    return wxGetApp().plater()->get_camera(); // global camera
+    return m_plater->get_camera(); // global camera
     //}
 }
 
 std::vector<std::array<float, 4>> GLCanvas3D::get_active_colors() {
-    return GUI::wxGetApp().plater()->get_extruders_colors();
+    return m_plater->get_extruders_colors();
 }
 
 GLCanvas3D::AssemblyViewButtonInfo GLCanvas3D::get_assembly_view_button_info() const
@@ -8853,7 +8853,7 @@ void GLCanvas3D::open_assembly_view()
 
     wxPostEvent(m_canvas, SimpleEvent(EVT_GLVIEWTOOLBAR_ASSEMBLE));
     m_gizmos.reset_all_states();
-    wxGetApp().plater()->get_assmeble_canvas3D()->get_gizmos_manager().reset_all_states();
+    m_plater->get_assmeble_canvas3D()->get_gizmos_manager().reset_all_states();
     NetworkAgent* agent = GUI::wxGetApp().getAgent();
     if (agent)
         agent->track_update_property("assembly_view", std::to_string(++assembly_view_count));
@@ -8882,7 +8882,7 @@ void GLCanvas3D::_picking_pass()
             OpenGLManager::FrameBufferModifier picking_frame(*p_ogl_manager, "pickingframe", EMSAAType::Disabled);
         }
 
-        auto& picking_camera = wxGetApp().plater()->get_picking_camera();
+        auto& picking_camera = m_plater->get_picking_camera();
         picking_camera.set_type(Camera::EType::Ortho);
         picking_camera.apply_viewport(0, 0, 1, 1);
 
@@ -8965,12 +8965,12 @@ void GLCanvas3D::_picking_pass()
             //BBS: add plate picking logic
             int plate_hover_id = PartPlate::PLATE_BASE_ID - volume_id;
             if (plate_hover_id >= 0 && plate_hover_id < PartPlateList::MAX_PLATES_COUNT * PartPlate::GRABBER_COUNT) {
-                wxGetApp().plater()->get_partplate_list().set_hover_id(plate_hover_id);
+                m_plater->get_partplate_list().set_hover_id(plate_hover_id);
                 hover_plate_idxs->emplace_back(plate_hover_id);
                 const_cast<GLGizmosManager*>(&m_gizmos)->set_hover_id(-1);
             }
             else {
-                wxGetApp().plater()->get_partplate_list().reset_hover_id();
+                m_plater->get_partplate_list().reset_hover_id();
                 if (0 <= volume_id && volume_id < (int)m_volumes.volumes.size()) {
                     // do not add the volume id if any gizmo is active and CTRL is pressed
                     if (m_gizmos.is_allow_multi_select_parts_or_objects() || !wxGetKeyState(WXK_CONTROL)) {
@@ -9017,7 +9017,7 @@ void GLCanvas3D::_rectangular_selection_picking_pass()
         const auto& camera = get_active_camera();
         const auto main_camera_type = camera.get_type();
 
-        auto& picking_camera = wxGetApp().plater()->get_picking_camera();
+        auto& picking_camera = m_plater->get_picking_camera();
         if (main_camera_type == Camera::EType::Ortho) {
 
             picking_camera.set_zoom(camera.get_zoom());
@@ -9193,13 +9193,13 @@ void GLCanvas3D::_render_bed_for_picking(bool bottom)
 
 void GLCanvas3D::_render_platelist(bool bottom, bool only_current, bool only_body, int hover_id, bool render_cali, bool show_grid) const
 {
-    wxGetApp().plater()->get_partplate_list().render(bottom, only_current, only_body, hover_id, render_cali, show_grid,
+    m_plater->get_partplate_list().render(bottom, only_current, only_body, hover_id, render_cali, show_grid,
                                                      wxGetApp().app_config->get_bool("enable_opengl_multi_instance"));
 }
 
 void GLCanvas3D::_render_plates_for_picking() const
 {
-    wxGetApp().plater()->get_partplate_list().render_for_picking_pass();
+    m_plater->get_partplate_list().render_for_picking_pass();
 }
 
 void GLCanvas3D::_render_plane() const
@@ -9529,7 +9529,7 @@ void GLCanvas3D::_render_selection_center() const
 void GLCanvas3D::_check_and_update_toolbar_icon_scale()
 {
     // Don't update a toolbar scale, when we are on a Preview
-    if (wxGetApp().plater()->is_preview_shown())
+    if (m_plater->is_preview_shown())
     {
 
 #if ENABLE_RETINA_GL
@@ -9541,7 +9541,7 @@ void GLCanvas3D::_check_and_update_toolbar_icon_scale()
         m_moves_slider->set_scale(sc);
         t_gcode_viewer.set_scale(sc);
 
-        auto* m_notification = wxGetApp().plater()->get_notification_manager();
+        auto* m_notification = m_plater->get_notification_manager();
         m_notification->set_scale(sc);
 
 #endif
@@ -9562,7 +9562,7 @@ void GLCanvas3D::_check_and_update_toolbar_icon_scale()
     //float main_size = GLGizmosManager::Default_Icons_Size * scale;
 
     // Set current size for all top toolbars. It will be used for next calculations
-    GLToolbar& collapse_toolbar = wxGetApp().plater()->get_collapse_toolbar();
+    GLToolbar& collapse_toolbar = m_plater->get_collapse_toolbar();
 #if ENABLE_RETINA_GL
     const float sc = m_retina_helper->get_scale_factor() * scale;
     //BBS: GUI refactor: GLToolbar
@@ -9573,17 +9573,17 @@ void GLCanvas3D::_check_and_update_toolbar_icon_scale()
     collapse_toolbar.set_scale(sc);
     size *= m_retina_helper->get_scale_factor();
 
-    auto* m_notification = wxGetApp().plater()->get_notification_manager();
+    auto* m_notification = m_plater->get_notification_manager();
     m_notification->set_scale(sc);
 #else
     //BBS: GUI refactor: GLToolbar
     if (p_main_toolbar) {
         p_main_toolbar->set_icons_size(size);
     }
-    collapse_toolbar.set_icons_size(wxGetApp().plater()->get_collapse_toolbar_size());
+    collapse_toolbar.set_icons_size(m_plater->get_collapse_toolbar_size());
 #endif // ENABLE_RETINA_GL
     // Update collapse toolbar
-    collapse_toolbar.set_enabled(wxGetApp().plater()->get_sidebar_docking_state() != Sidebar::None);
+    collapse_toolbar.set_enabled(m_plater->get_sidebar_docking_state() != Sidebar::None);
 
     //BBS: GUI refactor: GLToolbar
 #if BBS_TOOLBAR_ON_TOP
@@ -9650,7 +9650,7 @@ void GLCanvas3D::_render_overlays()
     if (m_layers_editing.last_object_id >= 0 && m_layers_editing.object_max_z() > 0.0f)
         m_layers_editing.render_overlay(*this);
 
-	auto curr_plate = wxGetApp().plater()->get_partplate_list().get_curr_plate();
+	auto curr_plate = m_plater->get_partplate_list().get_curr_plate();
     auto curr_print_seq = curr_plate->get_real_print_seq();
     bool sequential_print = (curr_print_seq == PrintSequence::ByObject);
     std::vector<const ModelInstance*> sorted_instances;
@@ -9780,7 +9780,7 @@ void GLCanvas3D::_render_volumes_for_picking() const
     // do not cull backfaces to show broken geometry, if any
     glsafe(::glDisable(GL_CULL_FACE));
 
-    Camera& camera = wxGetApp().plater()->get_picking_camera();
+    Camera& camera = m_plater->get_picking_camera();
     const auto& view_matrix = camera.get_view_matrix();
     const auto& proj_matrix = camera.get_projection_matrix();
     shader->set_uniform("projection_matrix", proj_matrix);
@@ -9880,7 +9880,7 @@ void GLCanvas3D::_render_imgui_select_plate_toolbar()
 
     IMToolbarItem* all_plates_stats_item = m_sel_plate_toolbar.m_all_plates_stats_item;
 
-    PartPlateList& plate_list = wxGetApp().plater()->get_partplate_list();
+    PartPlateList& plate_list = m_plater->get_partplate_list();
     for (int i = 0; i < plate_list.get_plate_count(); i++) {
         if (i < m_sel_plate_toolbar.m_items.size()) {
             if (i == plate_list.get_curr_plate_index() && !all_plates_stats_item->selected)
@@ -9899,7 +9899,7 @@ void GLCanvas3D::_render_imgui_select_plate_toolbar()
             else {
                 if ((plate_list.get_plate(i)->has_printable_instances() && !plate_list.get_plate(i)->can_slice())
                     || plate_list.get_plate(i)->has_outside_object()
-                    || wxGetApp().plater()->sidebar().has_broken_mixed_filament(plate_list.get_plate(i)))
+                    || m_plater->sidebar().has_broken_mixed_filament(plate_list.get_plate(i)))
                     m_sel_plate_toolbar.m_items[i]->slice_state = IMToolbarItem::SliceState::SLICE_FAILED;
                 else {
                     if (plate_list.get_plate(i)->get_slicing_percent() < 0.0f)
@@ -10063,7 +10063,7 @@ void GLCanvas3D::_render_imgui_select_plate_toolbar()
             text_clr = ImVec4(0, 174.0f / 255.0f, 66.0f / 255.0f, 1);
             btn_texture_id = (ImTextureID)(intptr_t)(all_plates_stats_item->image_texture.get_id());
         }
-        imgui.disabled_begin(wxGetApp().plater()->get_helio_process_status() == Slic3r::HelioBackgroundProcess::State::STATE_RUNNING);
+        imgui.disabled_begin(m_plater->get_helio_process_status() == Slic3r::HelioBackgroundProcess::State::STATE_RUNNING);
         if (ImGui::ImageButton2(btn_texture_id, size, {0,0}, {1,1}, frame_padding, bg_col, tint_col, margin)) {
             if (all_plates_stats_item->slice_state != IMToolbarItem::SliceState::SLICE_FAILED) {
                 if (m_process && !m_process->running()) {
@@ -10071,9 +10071,9 @@ void GLCanvas3D::_render_imgui_select_plate_toolbar()
                         m_sel_plate_toolbar.m_items[i]->selected = false;
                     }
                     all_plates_stats_item->selected = true;
-                    wxGetApp().plater()->update(true, true);
+                    m_plater->update(true, true);
                     wxCommandEvent evt = wxCommandEvent(EVT_GLTOOLBAR_SLICE_ALL);
-                    wxPostEvent(wxGetApp().plater(), evt);
+                    wxPostEvent(m_plater, evt);
                 }
             }
         }
@@ -10155,17 +10155,17 @@ void GLCanvas3D::_render_imgui_select_plate_toolbar()
                 ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(.0f, .0f, .0f, .0f));
             }
         }
-        imgui.disabled_begin(wxGetApp().plater()->get_helio_process_status() == Slic3r::HelioBackgroundProcess::State::STATE_RUNNING);
+        imgui.disabled_begin(m_plater->get_helio_process_status() == Slic3r::HelioBackgroundProcess::State::STATE_RUNNING);
         if(ImGui::Button("##invisible_button", button_size)){
             if (m_process && !m_process->running()) {
                 all_plates_stats_item->selected = false;
                 item->selected = true;
                 // begin to slicing plate
                 if (item->slice_state != IMToolbarItem::SliceState::SLICED)
-                    wxGetApp().plater()->update(true, true);
+                    m_plater->update(true, true);
                 wxCommandEvent* evt = new wxCommandEvent(EVT_GLTOOLBAR_SELECT_SLICED_PLATE);
                 evt->SetInt(i);
-                wxQueueEvent(wxGetApp().plater(), evt);
+                wxQueueEvent(m_plater, evt);
             }
         }
         imgui.disabled_end();
@@ -10225,8 +10225,8 @@ void GLCanvas3D::_render_imgui_select_plate_toolbar()
 
 void GLCanvas3D::_render_assembly_view_thumbnail_toolbar()
 {
-    auto close_assembly_notifications = []() {
-        auto *notify_mgr = wxGetApp().plater() ? wxGetApp().plater()->get_notification_manager() : nullptr;
+    auto close_assembly_notifications = [this]() {
+        auto *notify_mgr = m_plater ? m_plater->get_notification_manager() : nullptr;
         if (notify_mgr) {
             notify_mgr->close_notification_of_type(NotificationType::BBLIsolatedVolumeInfo);
             notify_mgr->close_notification_of_type(NotificationType::BBLAssemblyFarFromOrigin);
@@ -10239,7 +10239,7 @@ void GLCanvas3D::_render_assembly_view_thumbnail_toolbar()
     }
     // Popup itself is raised in active_view(). Close it once the canvas is no longer the assembly view.
     if (m_canvas_type != ECanvasType::CanvasAssembleView) {
-        auto *notify_mgr = wxGetApp().plater() ? wxGetApp().plater()->get_notification_manager() : nullptr;
+        auto *notify_mgr = m_plater ? m_plater->get_notification_manager() : nullptr;
         if (notify_mgr)
             notify_mgr->close_notification_of_type(NotificationType::BBLIsolatedVolumeInfo);
         s_isolated_notification_shown = false;
@@ -10252,7 +10252,7 @@ void GLCanvas3D::_render_assembly_view_thumbnail_toolbar()
     }
     if (s_enable_bvh != GUI::wxGetApp().app_config->get_bool("enable_bvh")) {
         s_enable_bvh = GUI::wxGetApp().app_config->get_bool("enable_bvh");
-        wxGetApp().plater()->get_partplate_list().reset_thumbnail_assembly_view_data();
+        m_plater->get_partplate_list().reset_thumbnail_assembly_view_data();
     }
     _update_assembly_view_thumbnail();
     bool auto_mode_should_close = GUI::wxGetApp().app_config->get("enable_assemble_view_preview") == "Auto" && s_assemble_ratio < 80;
@@ -10486,7 +10486,7 @@ void GLCanvas3D::_render_assembly_view_preview_menu(float anchor_x, float anchor
             if (m_assembly_view_preview_angle != item.angle) {
                 m_assembly_view_preview_angle     = item.angle;
                 m_show_assembly_view_preview_menu = false;
-                wxGetApp().plater()->get_partplate_list().reset_thumbnail_assembly_view_data();
+                m_plater->get_partplate_list().reset_thumbnail_assembly_view_data();
                 set_as_dirty();
                 request_extra_frame();
             }
@@ -10817,12 +10817,12 @@ void GLCanvas3D::_render_fit_camera_toolbar()
 
 void GLCanvas3D::_render_collapse_toolbar() const
 {
-    auto &     plater              = *wxGetApp().plater();
+    auto &     plater              = *m_plater;
     const auto sidebar_docking_dir = plater.get_sidebar_docking_state();
     if (sidebar_docking_dir == Sidebar::None) {
         return;
     }
-    GLToolbar& collapse_toolbar = wxGetApp().plater()->get_collapse_toolbar();
+    GLToolbar& collapse_toolbar = m_plater->get_collapse_toolbar();
 
     const auto& t_camera = get_active_camera();
     collapse_toolbar.render(t_camera);
@@ -10847,7 +10847,7 @@ void GLCanvas3D::_render_paint_toolbar() const
 #endif
     float em_unit = wxGetApp().em_unit() / 10.0f;
 
-    std::vector<std::string> colors = wxGetApp().plater()->get_extruder_colors_from_plater_config();
+    std::vector<std::string> colors = m_plater->get_extruder_colors_from_plater_config();
     int extruder_num = colors.size();
     std::vector<std::string> filament_display_names;
     {
@@ -10920,7 +10920,7 @@ void GLCanvas3D::_render_paint_toolbar() const
     imgui.begin(_L("Paint Toolbar"), window_flags);
 
     ImDrawList* draw_list = ImGui::GetWindowDrawList();
-    const bool disabled = !wxGetApp().plater()->can_fillcolor();
+    const bool disabled = !m_plater->can_fillcolor();
 
     for (int i = 0; i < extruder_num; i++) {
         if ((i % max_per_row) > 0)
@@ -12595,7 +12595,7 @@ void GLCanvas3D::_debug_draw_aabb()
 
     std::vector<BoundingBoxf3> bbox_list;
 
-    const auto& partplate_list = wxGetApp().plater()->get_partplate_list().get_plate_list();
+    const auto& partplate_list = m_plater->get_partplate_list().get_plate_list();
     for (int i = 0; i < partplate_list.size(); ++i) {
         const auto& bbox = partplate_list[i]->get_bounding_box(true);
         bbox_list.emplace_back(bbox);
@@ -12963,7 +12963,7 @@ void GLCanvas3D::_show_isolated_volumes_notification()
     if (s_isolated_volumes.empty())
         return;
 
-    auto* plater = wxGetApp().plater();
+    auto* plater = m_plater;
     if (!plater)
         return;
 
@@ -13004,7 +13004,7 @@ void GLCanvas3D::_show_isolated_volumes_notification()
 
 void GLCanvas3D::_check_assembly_far_from_origin()
 {
-    auto *plater = wxGetApp().plater();
+    auto *plater = m_plater;
     if (!plater) return;
 
     NotificationManager* notify_mgr = plater->get_notification_manager();
@@ -14033,10 +14033,10 @@ void GLCanvas3D::update_all_objects_unprintable_warning()
 {
     if (m_canvas_type == ECanvasType::CanvasAssembleView)
         return;
-    if (!wxGetApp().plater())
+    if (!m_plater)
         return;
 
-    PartPlate *cur_plate = wxGetApp().plater()->get_partplate_list().get_curr_plate();
+    PartPlate *cur_plate = m_plater->get_partplate_list().get_curr_plate();
     const bool show = cur_plate != nullptr && !cur_plate->empty() && cur_plate->is_all_instances_unprintable();
     _set_warning_notification(EWarning::AllObjectsUnprintable, show);
 }
@@ -14276,9 +14276,9 @@ void GLCanvas3D::_set_warning_notification(EWarning warning, bool state)
         break;
     }
     //BBS: this may happened when exit the app, plater is null
-    if (!wxGetApp().plater())
+    if (!m_plater)
         return;
-    auto& notification_manager = *wxGetApp().plater()->get_notification_manager();
+    auto& notification_manager = *m_plater->get_notification_manager();
 
     switch (error)
     {
@@ -14426,15 +14426,15 @@ void GLCanvas3D::_set_warning_notification(EWarning warning, bool state)
             if (state){
                 const auto full_config = wxGetApp().preset_bundle->full_config();
                 // The regroup link opens nothing when grouping is skipped, so only offer it when grouping is available.
-                PartPlate *curr_plate = wxGetApp().plater() ? wxGetApp().plater()->get_partplate_list().get_curr_plate() : nullptr;
+                PartPlate *curr_plate = m_plater ? m_plater->get_partplate_list().get_curr_plate() : nullptr;
                 const bool show_regroup_link = curr_plate &&
                     curr_plate->all_used_filaments_have_groupable_nozzle() &&
                     !should_skip_filament_grouping(full_config);
                 if (!show_regroup_link) {
                     notification_manager.push_slicing_customize_error_notification(NotificationType::BBLFilamentPrintableError, NotificationLevel::ErrorNotificationLevel, text);
                 } else {
-                    auto callback = [](wxEvtHandler*) {
-                        auto plater = wxGetApp().plater();
+                    auto callback = [this](wxEvtHandler*) {
+                        auto plater = m_plater;
                         auto partplate = plater->get_partplate_list().get_curr_plate();
                         try_pop_up_before_slice(false, plater, partplate, true, true); // ignore the return value
                         return false;
@@ -14447,8 +14447,8 @@ void GLCanvas3D::_set_warning_notification(EWarning warning, bool state)
         }
         else if (warning == EWarning::FlushingVolumeZero) {
             if (state) {
-                auto callback = [](wxEvtHandler *) {
-                    auto                              plater              = wxGetApp().plater();
+                auto callback = [this](wxEvtHandler *) {
+                    auto                              plater              = m_plater;
                     const wxEventTypeTag<SimpleEvent> EVT_SCHEDULE_BACKGROUND_PROCESS(wxNewEventType());
                     open_flushing_dialog(plater, SimpleEvent(EVT_SCHEDULE_BACKGROUND_PROCESS, plater));
                     plater->get_view3D_canvas3D()->reload_scene(true);
@@ -14569,7 +14569,7 @@ void GLCanvas3D::_update_selection_from_hover()
 
         // the selection is going to be modified (Add)
         if (!contains_all) {
-            wxGetApp().plater()->take_snapshot(std::string("Select by rectangle"), UndoRedo::SnapshotType::Selection);
+            m_plater->take_snapshot(std::string("Select by rectangle"), UndoRedo::SnapshotType::Selection);
             selection_changed = true;
         }
     }
@@ -14584,7 +14584,7 @@ void GLCanvas3D::_update_selection_from_hover()
 
         // the selection is going to be modified (Remove)
         if (contains_any) {
-            wxGetApp().plater()->take_snapshot(std::string("Unselect by rectangle"), UndoRedo::SnapshotType::Selection);
+            m_plater->take_snapshot(std::string("Unselect by rectangle"), UndoRedo::SnapshotType::Selection);
             selection_changed = true;
         }
     }
@@ -14592,7 +14592,7 @@ void GLCanvas3D::_update_selection_from_hover()
     if (!selection_changed)
         return;
 
-    Plater::SuppressSnapshots suppress(wxGetApp().plater());
+    Plater::SuppressSnapshots suppress(m_plater);
 
     if ((state == GLSelectionRectangle::Select) && !ctrl_pressed)
         m_selection.clear();
@@ -14666,7 +14666,7 @@ bool GLCanvas3D::_deactivate_layersediting_menu()
 
 bool GLCanvas3D::_deactivate_collapse_toolbar_items()
 {
-    GLToolbar& collapse_toolbar = wxGetApp().plater()->get_collapse_toolbar();
+    GLToolbar& collapse_toolbar = m_plater->get_collapse_toolbar();
     if (collapse_toolbar.is_item_pressed("print")) {
         collapse_toolbar.force_left_action(collapse_toolbar.get_item_id("print"), *this);
         return true;
@@ -14717,7 +14717,7 @@ void GLCanvas3D::WipeTowerInfo::apply_wipe_tower() const
     }
     // BBS: add partplate logic
     DynamicConfig& proj_cfg = wxGetApp().preset_bundle->project_config;
-    Vec3d plate_origin = wxGetApp().plater()->get_partplate_list().get_plate(m_plate_idx)->get_origin();
+    Vec3d plate_origin = m_plater->get_partplate_list().get_plate(m_plate_idx)->get_origin();
     ConfigOptionFloat wipe_tower_x(m_pos(X) - plate_origin(0));
     ConfigOptionFloat wipe_tower_y(m_pos(Y) - plate_origin(1));
 

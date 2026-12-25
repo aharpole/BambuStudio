@@ -57,22 +57,22 @@ wxDEFINE_EVENT(EVT_PARTPLATE_LIST_PLATE_SELECT, IntEvent);
 
 PrinterTechnology ObjectList::printer_technology() const
 {
-    return wxGetApp().preset_bundle->printers.get_selected_preset().printer_technology();
+    return m_preset_bundle->printers.get_selected_preset().printer_technology();
 }
 
 const Selection& ObjectList::scene_selection() const
 {
     //BBS AssembleView canvas has its own selection
-    if (wxGetApp().plater()->get_current_canvas3D()->get_canvas_type() == GLCanvas3D::ECanvasType::CanvasAssembleView)
-        return wxGetApp().plater()->get_assmeble_canvas3D()->get_selection();
+    if (m_plater->get_current_canvas3D()->get_canvas_type() == GLCanvas3D::ECanvasType::CanvasAssembleView)
+        return m_plater->get_assmeble_canvas3D()->get_selection();
 
-    return wxGetApp().plater()->get_view3D_canvas3D()->get_selection();
+    return m_plater->get_view3D_canvas3D()->get_selection();
 }
 
 // Config from current edited printer preset
 DynamicPrintConfig& ObjectList::printer_config() const
 {
-    return wxGetApp().preset_bundle->printers.get_edited_preset().config;
+    return m_preset_bundle->printers.get_edited_preset().config;
 }
 
 int ObjectList::filaments_count() const
@@ -82,7 +82,7 @@ int ObjectList::filaments_count() const
 
 void ObjectList::take_snapshot(const std::string& snapshot_name) const
 {
-    Plater* plater = wxGetApp().plater();
+    Plater* plater = m_plater;
     if (plater)
         plater->take_snapshot(snapshot_name);
 }
@@ -156,7 +156,7 @@ ObjectList::ObjectList(wxWindow* parent, Plater* plater, MainFrame* main_frame) 
 		// Workaround for entering the column editing mode on Windows. Simulate keyboard enter when another column of the active line is selected.
 		int new_selected_column = -1;
 #endif //__WXMSW__
-        GLGizmosManager &gizmos_mgr = wxGetApp().plater()->get_view3D_canvas3D()->get_gizmos_manager();
+        GLGizmosManager &gizmos_mgr = m_plater->get_view3D_canvas3D()->get_gizmos_manager();
         if ((wxGetKeyState(WXK_SHIFT) || wxGetKeyState(WXK_CONTROL)
 #ifdef __APPLE__
              || wxGetKeyState(WXK_RAW_CONTROL) || wxGetKeyState(WXK_COMMAND)
@@ -207,12 +207,12 @@ ObjectList::ObjectList(wxWindow* parent, Plater* plater, MainFrame* main_frame) 
 
         ObjectDataViewModelNode* sel_node = (ObjectDataViewModelNode*)event.GetItem().GetID();
         if (sel_node && (sel_node->GetType() & ItemType::itPlate)) {
-            if (wxGetApp().plater()->is_preview_shown()) {
-                wxGetApp().plater()->select_sliced_plate(sel_node->GetPlateIdx());
+            if (m_plater->is_preview_shown()) {
+                m_plater->select_sliced_plate(sel_node->GetPlateIdx());
             } else {
-                wxGetApp().plater()->select_plate(sel_node->GetPlateIdx());
+                m_plater->select_plate(sel_node->GetPlateIdx());
             }
-            wxGetApp().plater()->deselect_all();
+            m_plater->deselect_all();
         }
         else {
             selection_changed();
@@ -771,7 +771,7 @@ void ObjectList::update_filament_values_for_items(const size_t filaments_count)
     }
 
     // BBS
-    wxGetApp().plater()->update();
+    m_plater->update();
 }
 
 const std::vector<std::string>& filament_index_object_keys()
@@ -1024,7 +1024,7 @@ void ObjectList::update_plate_values_for_items()
 #ifdef __WXOSX__
     AssociateModel(nullptr);
 #endif
-    PartPlateList& list = wxGetApp().plater()->get_partplate_list();
+    PartPlateList& list = m_plater->get_partplate_list();
     for (size_t i = 0; i < m_objects->size(); ++i)
     {
         wxDataViewItem item = m_objects_model->GetItemById(i);
@@ -1059,7 +1059,7 @@ void ObjectList::update_name_for_items()
 {
     m_objects_model->UpdateItemNames();
 
-    wxGetApp().plater()->update();
+    m_plater->update();
 }
 
 void ObjectList::object_config_options_changed(const ObjectVolumeID& ov_id)
@@ -1067,7 +1067,7 @@ void ObjectList::object_config_options_changed(const ObjectVolumeID& ov_id)
     if (ov_id.object == nullptr)
         return;
 
-    ModelObjectPtrs& objects = wxGetApp().model().objects;
+    ModelObjectPtrs& objects = m_plater->model().objects;
     ModelObject* mo = ov_id.object;
     ModelVolume* mv = ov_id.volume;
 
@@ -1119,10 +1119,10 @@ void ObjectList::printable_state_changed(const std::vector<ObjectVolumeID>& ov_i
     obj_idxs.erase(unique(obj_idxs.begin(), obj_idxs.end()), obj_idxs.end());
 
     // update printable state on canvas
-    wxGetApp().plater()->get_view3D_canvas3D()->update_instance_printable_state_for_objects(obj_idxs);
+    m_plater->get_view3D_canvas3D()->update_instance_printable_state_for_objects(obj_idxs);
 
     // update scene
-    wxGetApp().plater()->update();
+    m_plater->update();
 }
 
 void ObjectList::assembly_plate_object_name()
@@ -1286,7 +1286,7 @@ void ObjectList::update_filament_in_config(const wxDataViewItem& item)
     }
 
     // update scene
-    wxGetApp().plater()->update();
+    m_plater->update();
 }
 
 void ObjectList::update_name_in_model(const wxDataViewItem& item) const
@@ -1296,7 +1296,7 @@ void ObjectList::update_name_in_model(const wxDataViewItem& item) const
         int plate_idx = -1;
         const ItemType type0 = m_objects_model->GetItemType(item, plate_idx);
         if (plate_idx >= 0) {
-            auto plate = wxGetApp().plater()->get_partplate_list().get_plate(plate_idx);
+            auto plate = m_plater->get_partplate_list().get_plate(plate_idx);
             if (plate->get_plate_name() != name) {
                 plate->set_plate_name(name);
             }
@@ -1331,7 +1331,7 @@ void ObjectList::update_name_in_model(const wxDataViewItem& item) const
     // shows the current name without waiting for sync_assemble_model_on_enter.
     const std::string &guid = obj->volumes[volume_id]->part_guid();
     if (!guid.empty())
-        wxGetApp().plater()->sync_assemble_volume_name(guid, obj->volumes[volume_id]->name);
+        m_plater->sync_assemble_volume_name(guid, obj->volumes[volume_id]->name);
 }
 
 void ObjectList::update_name_in_list(int obj_idx, int vol_idx) const
@@ -1448,7 +1448,7 @@ void ObjectList::selection_changed()
             wxGetApp().obj_layers()->reset_selection();
 
             if (type & itLayerRoot)
-                wxGetApp().plater()->canvas3D()->handle_sidebar_focus_event("", false);
+                m_plater->canvas3D()->handle_sidebar_focus_event("", false);
             else {
                 wxGetApp().obj_layers()->set_selectable_range(m_objects_model->GetLayerRangeByItem(item));
                 wxGetApp().obj_layers()->update_scene_from_editor_selection();
@@ -1649,7 +1649,7 @@ void ObjectList::paste_objects_into_list(const std::vector<size_t>& object_idxs)
         items.Add(m_objects_model->GetItemById(object));
     }
 
-    wxGetApp().plater()->changed_objects(object_idxs);
+    m_plater->changed_objects(object_idxs);
 
     select_items(items);
     selection_changed();
@@ -1658,7 +1658,7 @@ void ObjectList::paste_objects_into_list(const std::vector<size_t>& object_idxs)
     // slot the project cannot use, and nothing else on this path tells the sidebar. Without this the
     // corner notification waits for an unrelated refresh -- selecting a plate, say -- so the problem
     // stays hidden until the user happens to click something.
-    wxGetApp().plater()->sidebar().update_incompatible_nozzle_notifications();
+    m_plater->sidebar().update_incompatible_nozzle_notifications();
 }
 
 #ifdef __WXOSX__
@@ -1682,7 +1682,7 @@ void ObjectList::OnContextMenu(wxDataViewEvent& evt)
     wxPoint mouse_pos = this->get_mouse_position_in_control();
 
     // Do not show the context menu if the user pressed the right mouse button on the 3D scene and released it on the objects list
-    GLCanvas3D* canvas = wxGetApp().plater()->canvas3D();
+    GLCanvas3D* canvas = m_plater->canvas3D();
     bool evt_context_menu = (canvas != nullptr) ? !canvas->is_mouse_dragging() : true;
     if (!evt_context_menu)
         canvas->mouse_up_cleanup();
@@ -1749,17 +1749,17 @@ void ObjectList::list_manipulation(const wxPoint& mouse_pos, bool evt_context_me
         else if (col_num == colSupportPaint) {
             ObjectDataViewModelNode* node = (ObjectDataViewModelNode*)item.GetID();
             if (node && node->HasSupportPainting()) {
-                GLGizmosManager& gizmos_mgr = wxGetApp().plater()->get_view3D_canvas3D()->get_gizmos_manager();
+                GLGizmosManager& gizmos_mgr = m_plater->get_view3D_canvas3D()->get_gizmos_manager();
                 if (gizmos_mgr.get_current_type() != GLGizmosManager::EType::FdmSupports)
                     gizmos_mgr.open_gizmo(GLGizmosManager::EType::FdmSupports);
                 else
                     gizmos_mgr.reset_all_states();
             }
         } else if (col_num == colFuzzySkin) {
-            if (wxGetApp().plater()->get_current_canvas3D()->get_canvas_type() != GLCanvas3D::CanvasAssembleView) {
+            if (m_plater->get_current_canvas3D()->get_canvas_type() != GLCanvas3D::CanvasAssembleView) {
                 ObjectDataViewModelNode *node = (ObjectDataViewModelNode *) item.GetID();
                 if (node && node->HasFuzzySkinPainting()) {
-                    GLGizmosManager &gizmos_mgr = wxGetApp().plater()->get_view3D_canvas3D()->get_gizmos_manager();
+                    GLGizmosManager &gizmos_mgr = m_plater->get_view3D_canvas3D()->get_gizmos_manager();
                     if (gizmos_mgr.get_current_type() != GLGizmosManager::EType::FuzzySkin)
                         gizmos_mgr.open_gizmo(GLGizmosManager::EType::FuzzySkin);
                     else
@@ -1768,10 +1768,10 @@ void ObjectList::list_manipulation(const wxPoint& mouse_pos, bool evt_context_me
             }
         }
         else if (col_num == colColorPaint) {
-            if (wxGetApp().plater()->get_current_canvas3D()->get_canvas_type() != GLCanvas3D::CanvasAssembleView) {
+            if (m_plater->get_current_canvas3D()->get_canvas_type() != GLCanvas3D::CanvasAssembleView) {
                 ObjectDataViewModelNode* node = (ObjectDataViewModelNode*)item.GetID();
                 if (node && node->HasColorPainting()) {
-                    GLGizmosManager& gizmos_mgr = wxGetApp().plater()->get_view3D_canvas3D()->get_gizmos_manager();
+                    GLGizmosManager& gizmos_mgr = m_plater->get_view3D_canvas3D()->get_gizmos_manager();
                     if (gizmos_mgr.get_current_type() != GLGizmosManager::EType::MmuSegmentation)
                         gizmos_mgr.open_gizmo(GLGizmosManager::EType::MmuSegmentation);
                     else
@@ -1780,7 +1780,7 @@ void ObjectList::list_manipulation(const wxPoint& mouse_pos, bool evt_context_me
             }
         }
         else if (col_num == colSinking) {
-            Plater *    plater = wxGetApp().plater();
+            Plater *    plater = m_plater;
             GLCanvas3D *cnv    = plater->canvas3D();
             if (cnv->get_canvas_type() == GLCanvas3D::ECanvasType::CanvasPreview) {//ban reload_scene in Preview scene
                 return;
@@ -1808,7 +1808,7 @@ void ObjectList::list_manipulation(const wxPoint& mouse_pos, bool evt_context_me
                 config_tab = wxGetApp().get_model_tab(vol_idx >= 0);
             if (auto *model_tab = dynamic_cast<TabPrintModel*>(config_tab))
                 model_tab->reset_model_config();
-            wxGetApp().params_panel()->notify_object_config_changed();
+            m_main_frame->params_panel()->notify_object_config_changed();
         }
         else if (col_num == colName)
         {
@@ -1831,11 +1831,11 @@ void ObjectList::list_manipulation(const wxPoint& mouse_pos, bool evt_context_me
 void ObjectList::show_context_menu(const bool evt_context_menu)
 {
     // BBS Disable menu popup if current canvas is Preview
-    if (wxGetApp().plater()->get_current_canvas3D()->get_canvas_type() == GLCanvas3D::ECanvasType::CanvasPreview)
+    if (m_plater->get_current_canvas3D()->get_canvas_type() == GLCanvas3D::ECanvasType::CanvasPreview)
         return;
 
     wxMenu* menu {nullptr};
-    Plater* plater = wxGetApp().plater();
+    Plater* plater = m_plater;
 
     if (multiple_selection())
     {
@@ -1851,7 +1851,7 @@ void ObjectList::show_context_menu(const bool evt_context_menu)
             const ItemType type      = m_objects_model->GetItemType(item);
             if (!(type & (itPlate | itObject | itVolume | itInstance)))
                 return;
-            if (wxGetApp().plater()->get_current_canvas3D()->get_canvas_type() == GLCanvas3D::ECanvasType::CanvasAssembleView) {
+            if (m_plater->get_current_canvas3D()->get_canvas_type() == GLCanvas3D::ECanvasType::CanvasAssembleView) {
                 if (type & itPlate) { return; }
                 if (type & itVolume){
                     ModelVolumeType volume_type = m_objects_model->GetVolumeType(item);
@@ -1936,22 +1936,22 @@ void ObjectList::extruder_editing()
 
 void ObjectList::copy()
 {
-    wxPostEvent((wxEvtHandler*)wxGetApp().plater()->canvas3D()->get_wxglcanvas(), SimpleEvent(EVT_GLTOOLBAR_COPY));
+    wxPostEvent((wxEvtHandler*)m_plater->canvas3D()->get_wxglcanvas(), SimpleEvent(EVT_GLTOOLBAR_COPY));
 }
 
 void ObjectList::paste()
 {
-    wxPostEvent((wxEvtHandler*)wxGetApp().plater()->canvas3D()->get_wxglcanvas(), SimpleEvent(EVT_GLTOOLBAR_PASTE));
+    wxPostEvent((wxEvtHandler*)m_plater->canvas3D()->get_wxglcanvas(), SimpleEvent(EVT_GLTOOLBAR_PASTE));
 }
 
 void ObjectList::cut()
 {
-    wxPostEvent((wxEvtHandler*)wxGetApp().plater()->canvas3D()->get_wxglcanvas(), SimpleEvent(EVT_GLTOOLBAR_CUT));
+    wxPostEvent((wxEvtHandler*)m_plater->canvas3D()->get_wxglcanvas(), SimpleEvent(EVT_GLTOOLBAR_CUT));
 }
 
 void ObjectList::clone()
 {
-    wxPostEvent((wxEvtHandler*)wxGetApp().plater()->canvas3D()->get_wxglcanvas(), SimpleEvent(EVT_GLTOOLBAR_CLONE));
+    wxPostEvent((wxEvtHandler*)m_plater->canvas3D()->get_wxglcanvas(), SimpleEvent(EVT_GLTOOLBAR_CLONE));
 }
 
 bool ObjectList::cut_to_clipboard()
@@ -1997,22 +1997,22 @@ bool ObjectList::paste_from_clipboard()
 
 void ObjectList::undo()
 {
-	wxGetApp().plater()->undo();
+	m_plater->undo();
 }
 
 void ObjectList::redo()
 {
-	wxGetApp().plater()->redo();
+	m_plater->redo();
 }
 
 void ObjectList::increase_instances()
 {
-    wxGetApp().plater()->increase_instances(1);
+    m_plater->increase_instances(1);
 }
 
 void ObjectList::decrease_instances()
 {
-    wxGetApp().plater()->decrease_instances(1);
+    m_plater->decrease_instances(1);
 }
 
 #ifndef __WXOSX__
@@ -2092,7 +2092,7 @@ void ObjectList::OnBeginDrag(wxDataViewEvent &event)
 
     if (type & itObject) {
         int curr_obj_id = m_objects_model->GetIdByItem(event.GetItem());
-        PartPlateList& partplate_list = wxGetApp().plater()->get_partplate_list();
+        PartPlateList& partplate_list = m_plater->get_partplate_list();
         int from_plate = partplate_list.find_instance(curr_obj_id, 0);
         if (from_plate == -1) {
             event.Veto();
@@ -2100,7 +2100,7 @@ void ObjectList::OnBeginDrag(wxDataViewEvent &event)
         }
         auto curr_plate_seq = partplate_list.get_plate(from_plate)->get_print_seq();
         if (curr_plate_seq == PrintSequence::ByDefault) {
-            auto curr_preset_config = wxGetApp().preset_bundle->prints.get_edited_preset().config;
+            auto curr_preset_config = m_preset_bundle->prints.get_edited_preset().config;
             if (curr_preset_config.has("print_sequence"))
                 curr_plate_seq = curr_preset_config.option<ConfigOptionEnum<PrintSequence>>("print_sequence")->value;
         }
@@ -2173,7 +2173,7 @@ bool ObjectList::can_drop(const wxDataViewItem& item, int& src_obj_id, int& src_
     if (m_dragged_data.type() & itObject){
         int from_obj_id = m_dragged_data.obj_idx();
         int to_obj_id   = m_objects_model->GetIdByItem(item);
-        PartPlateList& partplate_list = wxGetApp().plater()->get_partplate_list();
+        PartPlateList& partplate_list = m_plater->get_partplate_list();
 
         int from_plate = partplate_list.find_instance(from_obj_id, 0);
         if (from_plate == -1)
@@ -2259,7 +2259,7 @@ void ObjectList::OnDrop(wxDataViewEvent &event)
 
     if(m_dragged_data.type() & itObject){
         int delta = dest_obj_id < src_obj_id ? -1 : 1;
-        PartPlateList& partplate_list = wxGetApp().plater()->get_partplate_list();
+        PartPlateList& partplate_list = m_plater->get_partplate_list();
         /*int cnt = 0, cur_id = src_obj_id, next_id, total = abs(src_obj_id - dest_obj_id);
         //for (cur_id = src_obj_id; cnt < total; id += delta, cnt++)
         next_id = src_obj_id + delta;
@@ -2303,7 +2303,7 @@ void ObjectList::OnDrop(wxDataViewEvent &event)
 
     m_dragged_data.clear();
 
-    wxGetApp().plater()->set_current_canvas_as_dirty();
+    m_plater->set_current_canvas_as_dirty();
 }
 
 void ObjectList::add_category_to_settings_from_selection(const std::vector< std::pair<std::string, bool> >& category_options, wxDataViewItem item)
@@ -2325,8 +2325,8 @@ void ObjectList::add_category_to_settings_from_selection(const std::vector< std:
     take_snapshot(snapshot_text);
 
     const DynamicPrintConfig& from_config = printer_technology() == ptFFF ?
-                                            wxGetApp().preset_bundle->prints.get_edited_preset().config :
-                                            wxGetApp().preset_bundle->sla_prints.get_edited_preset().config;
+                                            m_preset_bundle->prints.get_edited_preset().config :
+                                            m_preset_bundle->sla_prints.get_edited_preset().config;
 
     for (auto& opt : category_options) {
         auto& opt_key = opt.first;
@@ -2365,7 +2365,7 @@ void ObjectList::add_category_to_settings_from_frequent(const std::vector<std::s
                                                           "Object settings added";
     take_snapshot(snapshot_text);
 
-    const DynamicPrintConfig& from_config = wxGetApp().preset_bundle->prints.get_edited_preset().config;
+    const DynamicPrintConfig& from_config = m_preset_bundle->prints.get_edited_preset().config;
     for (auto& opt_key : options)
     {
         if (find(opt_keys.begin(), opt_keys.end(), opt_key) == opt_keys.end()) {
@@ -2443,7 +2443,7 @@ void ObjectList::load_subobject(ModelVolumeType type, bool from_galery/* = false
 
     if (type == ModelVolumeType::MODEL_PART)
         // update printable state on canvas
-        wxGetApp().plater()->get_view3D_canvas3D()->update_instance_printable_state_for_object((size_t)obj_idx);
+        m_plater->get_view3D_canvas3D()->update_instance_printable_state_for_object((size_t)obj_idx);
 
     if (items.size() > 1) {
         m_selection_mode = smVolume;
@@ -2461,7 +2461,7 @@ void ObjectList::load_from_files(const wxArrayString &input_files, ModelObject &
 {
     wxWindow* parent = wxGetApp().tab_panel()->GetPage(0);
 
-    ProgressDialog dlg(_L("Loading") + dots, "", 100, wxGetApp().mainframe, wxPD_AUTO_HIDE);
+    ProgressDialog dlg(_L("Loading") + dots, "", 100, m_main_frame, wxPD_AUTO_HIDE);
 
     wxBusyCursor busy;
 
@@ -2505,7 +2505,7 @@ void ObjectList::load_from_files(const wxArrayString &input_files, ModelObject &
             show_error(parent, msg);
             return;
         }
-        wxGetApp().plater()->statistics_burial_data(input_files[0].utf8_string());
+        m_plater->statistics_burial_data(input_files[0].utf8_string());
         bool has_instance = false;
         bool has_origin_translation = model_object.origin_translation != Vec3d::Zero();
         if (from_galery)
@@ -2521,7 +2521,7 @@ void ObjectList::load_from_files(const wxArrayString &input_files, ModelObject &
                     if (model_object.volumes.size() == 1) {
                         delta = model_object.origin_translation - object->origin_translation;
                     } else {
-                        auto _plate_origin = wxGetApp().plater()->get_partplate_list().get_curr_plate()->get_origin();
+                        auto _plate_origin = m_plater->get_partplate_list().get_curr_plate()->get_origin();
                         delta              = instance_offset - _plate_origin - object->origin_translation;
                     }
                     for (auto volume : object->volumes) {
@@ -2626,7 +2626,7 @@ static TriangleMesh create_mesh(const std::string& type_name, const BoundingBoxf
 void ObjectList::load_generic_subobject(const std::string& type_name, const ModelVolumeType type)
 {
     // BBS: single snapshot
-    Plater::SingleSnapshot single(wxGetApp().plater());
+    Plater::SingleSnapshot single(m_plater);
 
     if (type == ModelVolumeType::INVALID) {
         load_shape_object(type_name);
@@ -2698,7 +2698,7 @@ void ObjectList::load_generic_subobject(const std::string& type_name, const Mode
     });
     if (type == ModelVolumeType::MODEL_PART)
         // update printable state on canvas
-        wxGetApp().plater()->get_view3D_canvas3D()->update_instance_printable_state_for_object((size_t)obj_idx);
+        m_plater->get_view3D_canvas3D()->update_instance_printable_state_for_object((size_t)obj_idx);
 
     // apply the instance transform to all volumes and reset instance transform except the offset
     apply_object_instance_transfrom_to_all_volumes(&model_object);
@@ -2709,11 +2709,11 @@ void ObjectList::load_generic_subobject(const std::string& type_name, const Mode
     notify_instance_updated(obj_idx);
 
     //BBS Switch to Objects List after add a modifier
-    wxGetApp().params_panel()->switch_to_object(true);
+    m_main_frame->params_panel()->switch_to_object(true);
 
     //Show Dialog
     if (wxGetApp().app_config->get("do_not_show_modifer_tips").empty()) {
-        TipsDialog dlg(wxGetApp().mainframe, _L("Add Modifier"), _L("Switch to per-object setting mode to edit modifier settings."), "do_not_show_modifer_tips");
+        TipsDialog dlg(m_main_frame, _L("Add Modifier"), _L("Switch to per-object setting mode to edit modifier settings."), "do_not_show_modifer_tips");
         dlg.ShowModal();
     }
 }
@@ -2788,7 +2788,7 @@ void GUI::ObjectList::add_new_model_object_from_old_object() {
         delete_volume_from_list(obj_idx, vol_idx);
     }
      // Add mesh to model as a new object
-    Model &model = wxGetApp().plater()->model();
+    Model &model = m_plater->model();
 
     std::vector<size_t> object_idxs;
     ModelObject *       new_object = model.add_object();
@@ -2868,26 +2868,26 @@ void GUI::ObjectList::add_new_model_object_from_old_object() {
     new_object->ensure_on_bed();
     // BBS init assmeble transformation
     new_object->get_model()->set_assembly_pos(new_object);
-    wxGetApp().plater()->ensure_model_object_volume_assemble_initialized(new_object);
+    m_plater->ensure_model_object_volume_assemble_initialized(new_object);
     object_idxs.push_back(model.objects.size() - 1);
     paste_objects_into_list(object_idxs);
-    wxGetApp().mainframe->update_title();
+    m_main_frame->update_title();
 }
 
 void ObjectList::switch_to_object_process()
 {
-    wxGetApp().params_panel()->switch_to_object(true);
+    m_main_frame->params_panel()->switch_to_object(true);
 
     // Show Dialog
     if (wxGetApp().app_config->get("do_not_show_object_process_tips").empty()) {
-        TipsDialog dlg(wxGetApp().mainframe, _L("Edit Process Settings"), _L("Switch to per-object setting mode to edit process settings of selected objects."), "do_not_show_object_process_tips");
+        TipsDialog dlg(m_main_frame, _L("Edit Process Settings"), _L("Switch to per-object setting mode to edit process settings of selected objects."), "do_not_show_object_process_tips");
         dlg.ShowModal();
     }
 }
 
 void ObjectList::load_shape_object(const std::string &type_name)
 {
-    const Selection& selection = wxGetApp().plater()->canvas3D()->get_selection();
+    const Selection& selection = m_plater->canvas3D()->get_selection();
     //assert(selection.get_object_idx() == -1); // Add nothing is something is selected on 3DScene
     if (selection.get_object_idx() != -1)
         return;
@@ -2896,12 +2896,12 @@ void ObjectList::load_shape_object(const std::string &type_name)
     if (obj_idx < 0)
         return;
 
-    Plater::TakeSnapshot snapshot(wxGetApp().plater(), "Add Primitive");
+    Plater::TakeSnapshot snapshot(m_plater, "Add Primitive");
 
     // Create mesh
     BoundingBoxf3 bb;
     TriangleMesh mesh = create_mesh(type_name, bb);
-    const Slic3r::DynamicPrintConfig& full_config = wxGetApp().preset_bundle->full_config();
+    const Slic3r::DynamicPrintConfig& full_config = m_preset_bundle->full_config();
     // rotate the overhang faces to the machine cooling fan
     // Blacklist: skip cooling orientation for shapes that don't benefit from it
     static const std::unordered_set<std::string> cooling_orientation_blacklist = {"Bambu Cube", "Bambu Cube V2", "ksr FDMTest"};
@@ -2915,13 +2915,13 @@ void ObjectList::load_shape_object(const std::string &type_name)
 
     // BBS: remove "Shape" prefix
     load_mesh_object(mesh, _(type_name));
-    wxGetApp().mainframe->update_title();
+    m_main_frame->update_title();
 }
 
 void ObjectList::load_mesh_object(const TriangleMesh &mesh, const wxString &name, bool center)
 {
     // Add mesh to model as a new object
-    Model& model = wxGetApp().plater()->model();
+    Model& model = m_plater->model();
 
 #ifdef _DEBUG
     check_model_ids_validity(model);
@@ -2947,8 +2947,8 @@ void ObjectList::load_mesh_object(const TriangleMesh &mesh, const wxString &name
 
     // BBS: find an empty cell to put the copied object
     // Use the new object's size as step to avoid collision (only for duplicated object)
-    auto start_point = wxGetApp().plater()->build_volume().bounding_volume2d().center();
-    auto empty_cell = wxGetApp().plater()->canvas3D()->get_nearest_empty_cell({ start_point(0), start_point(1) }, { bb.size().x() + 1,bb.size().y() + 1 });
+    auto start_point = m_plater->build_volume().bounding_volume2d().center();
+    auto empty_cell = m_plater->canvas3D()->get_nearest_empty_cell({ start_point(0), start_point(1) }, { bb.size().x() + 1,bb.size().y() + 1 });
 
     new_object->instances[0]->set_offset(center ? to_3d(Vec2d(empty_cell(0), empty_cell(1)), -new_object->origin_translation.z()) : bb.center());
 
@@ -2958,7 +2958,7 @@ void ObjectList::load_mesh_object(const TriangleMesh &mesh, const wxString &name
     new_object->get_model()->set_assembly_pos(new_object);
     // Seed per-volume assemble + stable GUID so the assembly-view thumbnail can
     // resolve poses before the user ever enters the assembly view (derive/ensure_part_guid).
-    wxGetApp().plater()->ensure_model_object_volume_assemble_initialized(new_object);
+    m_plater->ensure_model_object_volume_assemble_initialized(new_object);
 
     object_idxs.push_back(model.objects.size() - 1);
 #ifdef _DEBUG
@@ -3008,9 +3008,9 @@ void ObjectList::load_svg_color_regions(const std::string &svg_path)
     // order the regions happened to come out in.
     // NOTE: the config key is spelled "filament_colour" upstream (inherited from
     // PrusaSlicer) even though the UI text is American. Do not "correct" it.
-    auto load_filament_rgb = []() {
+    auto load_filament_rgb = [this]() {
         std::vector<std::array<int, 3>> rgbs;
-        if (auto *colors = wxGetApp().preset_bundle->project_config.option<ConfigOptionStrings>("filament_colour"))
+        if (auto *colors = m_preset_bundle->project_config.option<ConfigOptionStrings>("filament_colour"))
             for (const std::string &hex : colors->values) {
                 std::array<int, 3> rgb{ 0, 0, 0 };
                 if (hex.size() >= 7 && hex[0] == '#')
@@ -3056,7 +3056,7 @@ void ObjectList::load_svg_color_regions(const std::string &svg_path)
     // the nearest loaded filament - with one filament loaded, onto that single filament.
     // Adding them is the default; matching what is already loaded stays available.
     if (!missing.empty()) {
-        InfoDialog dialog(wxGetApp().plater(), _L("Import SVG as color regions"),
+        InfoDialog dialog(m_plater, _L("Import SVG as color regions"),
                           format_wxstr(_L("This SVG is drawn in %1% colors and the project has %2% "
                                           "filaments.\n\n"
                                           "The %3% missing colors can be added to the project, or every "
@@ -3070,7 +3070,7 @@ void ObjectList::load_svg_color_regions(const std::string &svg_path)
             return;
         if (answer == wxID_YES) {
             for (const std::array<int, 3> &c : missing)
-                wxGetApp().plater()->sidebar().add_custom_filament(wxColour(c[0], c[1], c[2]));
+                m_plater->sidebar().add_custom_filament(wxColour(c[0], c[1], c[2]));
             filament_rgb = load_filament_rgb();   // re-read: the additions changed the list
         }
     }
@@ -3097,7 +3097,7 @@ void ObjectList::load_svg_color_regions(const std::string &svg_path)
     // separate bodies, so Split to objects recovers them.
     bool group_by_filament = false;
     if (distinct.size() < regions.size()) {
-        InfoDialog dialog(wxGetApp().plater(), _L("Import SVG as color regions"),
+        InfoDialog dialog(m_plater, _L("Import SVG as color regions"),
                           format_wxstr(_L("This SVG is drawn as %1% regions in %2% colors.\n\n"
                                           "They can be imported as one part per color, or kept as "
                                           "one part per region."),
@@ -3111,7 +3111,7 @@ void ObjectList::load_svg_color_regions(const std::string &svg_path)
         group_by_filament = answer == wxID_YES;
     }
 
-    Model       &model      = wxGetApp().plater()->model();
+    Model       &model      = m_plater->model();
     ModelObject *new_object = model.add_object();
     std::string object_name = svg_path;
     if (size_t slash = object_name.find_last_of("/\\"); slash != std::string::npos)
@@ -3167,11 +3167,11 @@ void ObjectList::load_svg_color_regions(const std::string &svg_path)
     // Drop it in the middle of the plate being worked on. Artwork is imported at the size
     // the file states, which for a large drawing can be far bigger than the plate, and
     // leaving it at the origin would put most of it off the front left corner.
-    const BoundingBoxf3 plate = wxGetApp().plater()->get_partplate_list().get_curr_plate()->get_build_volume();
+    const BoundingBoxf3 plate = m_plater->get_partplate_list().get_curr_plate()->get_build_volume();
     new_object->instances[0]->set_offset(Vec3d(plate.center().x(), plate.center().y(), 0.));
     new_object->ensure_on_bed();
     new_object->get_model()->set_assembly_pos(new_object);
-    wxGetApp().plater()->ensure_model_object_volume_assemble_initialized(new_object);
+    m_plater->ensure_model_object_volume_assemble_initialized(new_object);
 
     std::vector<size_t> object_idxs{ model.objects.size() - 1 };
     paste_objects_into_list(object_idxs);
@@ -3211,7 +3211,7 @@ int ObjectList::load_mesh_part(const TriangleMesh &mesh, const wxString &name, c
             return std::find(volumes.begin(), volumes.end(), volume) != volumes.end();
         });
 
-        wxGetApp().plater()->get_view3D_canvas3D()->update_instance_printable_state_for_object((size_t) obj_idx);
+        m_plater->get_view3D_canvas3D()->update_instance_printable_state_for_object((size_t) obj_idx);
 
         if (items.size() > 1) {
             m_selection_mode     = smVolume;
@@ -3260,7 +3260,7 @@ int GUI::ObjectList::add_text_part(const TriangleMesh &mesh, const wxString &nam
             return std::find(volumes.begin(), volumes.end(), volume) != volumes.end();
         });
 
-        wxGetApp().plater()->get_view3D_canvas3D()->update_instance_printable_state_for_object((size_t) obj_idx);
+        m_plater->get_view3D_canvas3D()->update_instance_printable_state_for_object((size_t) obj_idx);
 
         if (items.size() > 1) {
             m_selection_mode     = smVolume;
@@ -3279,7 +3279,7 @@ int GUI::ObjectList::add_text_part(const TriangleMesh &mesh, const wxString &nam
 //BBS
 bool ObjectList::del_object(const int obj_idx, bool refresh_immediately)
 {
-    return wxGetApp().plater()->delete_object_from_model(obj_idx, refresh_immediately);
+    return m_plater->delete_object_from_model(obj_idx, refresh_immediately);
 }
 
 // Returns true when the object still has at least one solid (model) part. A negative volume,
@@ -3342,7 +3342,7 @@ void ObjectList::del_subobject_item(wxDataViewItem& item)
 
 void ObjectList::del_info_item(const int obj_idx, InfoItemType type)
 {
-    Plater* plater = wxGetApp().plater();
+    Plater* plater = m_plater;
     GLCanvas3D* cnv = plater->canvas3D();
 
     switch (type) {
@@ -3452,7 +3452,7 @@ bool ObjectList::del_from_cut_object(bool is_cut_connector, bool is_model_part/*
 
     const wxString msg_end   = is_cut_connector   ? ("\n" + _L("To save cut correspondence you can delete all connectors from all related objects.")) : "";
 
-    InfoDialog dialog(wxGetApp().plater(), title,
+    InfoDialog dialog(m_plater, title,
                       (_L("This action will break a cut correspondence.\n"
                          "After that model consistency can't be guaranteed .\n"
                          "\n"
@@ -3479,7 +3479,7 @@ bool ObjectList::del_subobject_from_object(const int obj_idx, const int idx, con
     assert(idx >= 0);
 
     // BBS: support partplage logic
-    int n_plates = wxGetApp().plater()->get_partplate_list().get_plate_count();
+    int n_plates = m_plater->get_partplate_list().get_plate_count();
 	if ((obj_idx >= 1000 && obj_idx < 1000 + n_plates) || idx<0)
 		// Cannot delete a wipe tower or volume with negative id
 		return false;
@@ -3499,7 +3499,7 @@ bool ObjectList::del_subobject_from_object(const int obj_idx, const int idx, con
         // Propagate the prepare-side part delete to the independent assembly model before the volume is
         // destroyed, so the assembly view (and the persisted assembly_model.json) drops the same part
         // instead of keeping a dangling reference that would vanish only on the next 3mf reload.
-        wxGetApp().plater()->propagate_volume_delete_to_assemble(*volume);
+        m_plater->propagate_volume_delete_to_assemble(*volume);
 
         object->delete_volume(idx);
 
@@ -3711,7 +3711,7 @@ void ObjectList::merge(bool to_multipart_object)
         GetSelections(sels);
         assert(!sels.IsEmpty());
 
-        Plater::TakeSnapshot snapshot(wxGetApp().plater(), "Assemble");
+        Plater::TakeSnapshot snapshot(m_plater, "Assemble");
 
         get_object_idxs(obj_idxs, sels);
 
@@ -3892,9 +3892,9 @@ void ObjectList::merge(bool to_multipart_object)
         // remove selected objects. Merge is a prepare-side restructure: the merged object keeps every
         // source part's part_guid, so this internal remove must NOT propagate as a delete to the
         // independent assembly model (otherwise the assembly view would lose those parts).
-        wxGetApp().plater()->set_suppress_assemble_delete_propagation(true);
+        m_plater->set_suppress_assemble_delete_propagation(true);
         remove();
-        wxGetApp().plater()->set_suppress_assemble_delete_propagation(false);
+        m_plater->set_suppress_assemble_delete_propagation(false);
 
         // Add new object(merged) to the object_list
         add_object_to_list(m_objects->size() - 1);
@@ -3911,7 +3911,7 @@ void ObjectList::merge(bool to_multipart_object)
         if (obj_idx == -1)
             return;
 
-        Plater::TakeSnapshot snapshot(wxGetApp().plater(), "Merge parts to an object");
+        Plater::TakeSnapshot snapshot(m_plater, "Merge parts to an object");
 
         ModelObject* model_object = (*m_objects)[obj_idx];
         model_object->merge();
@@ -3975,7 +3975,7 @@ void ObjectList::merge_volumes()
             selection.add_volume(last_obj_idx, vol_idx, 0, false);
     }*/
 #else
-    wxGetApp().plater()->merge(obj_idxs[0], vol_idxs);
+    m_plater->merge(obj_idxs[0], vol_idxs);
 #endif
 }
 
@@ -4014,7 +4014,7 @@ void ObjectList::layers_editing()
 
     // to correct visual hints for layers editing on the Scene, reset previous selection
     wxGetApp().obj_layers()->reset_selection();
-    wxGetApp().plater()->canvas3D()->handle_sidebar_focus_event("", false);
+    m_plater->canvas3D()->handle_sidebar_focus_event("", false);
 
     // select LayerRoor item and expand
     select_item(layers_item);
@@ -4034,7 +4034,7 @@ void ObjectList::boolean()
     ModelObject* object = (*m_objects)[obj_idxs.front()];
 
     auto *gizmo = dynamic_cast<GLGizmoMeshBoolean *>(
-        wxGetApp().plater()->canvas3D()->get_gizmos_manager().get_gizmo(GLGizmosManager::MeshBoolean));
+        m_plater->canvas3D()->get_gizmos_manager().get_gizmo(GLGizmosManager::MeshBoolean));
     if (gizmo != nullptr)
         gizmo->run_object_union_async(object);
 }
@@ -4063,12 +4063,12 @@ DynamicPrintConfig ObjectList::get_default_layer_config(const int obj_idx)
     DynamicPrintConfig config;
     coordf_t layer_height = object(obj_idx)->config.has("layer_height") ?
                             object(obj_idx)->config.opt_float("layer_height") :
-                            wxGetApp().preset_bundle->prints.get_edited_preset().config.opt_float("layer_height");
+                            m_preset_bundle->prints.get_edited_preset().config.opt_float("layer_height");
     config.set_key_value("layer_height",new ConfigOptionFloat(layer_height));
     // BBS
     int extruder = object(obj_idx)->config.has("extruder") ?
         object(obj_idx)->config.opt_int("extruder") :
-        wxGetApp().preset_bundle->prints.get_edited_preset().config.opt_float("extruder");
+        m_preset_bundle->prints.get_edited_preset().config.opt_float("extruder");
     config.set_key_value("extruder",    new ConfigOptionInt(0));
 
     return config;
@@ -4186,7 +4186,7 @@ void ObjectList::split_objects()
         // We still select this single object first because a single-volume object's color-preserving
         // split path (split_volume() -> ObjectList::split()) operates on the current list selection.
         select_item(m_objects_model->GetItemById(obj_idx));
-        wxGetApp().plater()->split_object((*m_objects)[obj_idx],true);
+        m_plater->split_object((*m_objects)[obj_idx],true);
     }
 }
 
@@ -4324,7 +4324,7 @@ void ObjectList::delete_all_connectors_for_object(int obj_idx)
 
     const CutObjectBase cut_id = init_obj->cut_id;
     // Delete all connectors for related objects (which have the same cut_id)
-    Model &model = wxGetApp().plater()->model();
+    Model &model = m_plater->model();
     for (int idx = int(m_objects->size()) - 1; idx >= 0; idx--)
         if (ModelObject *obj = object(idx); obj->cut_id.is_equal(cut_id)) {
             obj->delete_connectors();
@@ -4347,7 +4347,7 @@ void ObjectList::delete_all_connectors_for_object(int obj_idx)
 // NO_PARAMETERS function call means that changed object index will be determine from Selection()
 void ObjectList::changed_object(const int obj_idx/* = -1*/) const
 {
-    wxGetApp().plater()->changed_object(obj_idx < 0 ? get_selected_obj_idx() : obj_idx);
+    m_plater->changed_object(obj_idx < 0 ? get_selected_obj_idx() : obj_idx);
 }
 
 void ObjectList::part_selection_changed()
@@ -4467,7 +4467,7 @@ void ObjectList::part_selection_changed()
                         }
                         default: { break; }
                     }
-                    GLGizmosManager &gizmos_mgr = wxGetApp().plater()->get_view3D_canvas3D()->get_gizmos_manager();
+                    GLGizmosManager &gizmos_mgr = m_plater->get_view3D_canvas3D()->get_gizmos_manager();
                     if (gizmos_mgr.get_current_type() != gizmo_type) {
                         gizmos_mgr.open_gizmo(gizmo_type);
                     }
@@ -4539,7 +4539,7 @@ void ObjectList::part_selection_changed()
             //wxGetApp().obj_manipul()->update_warning_icon_state(get_mesh_errors_info(obj_idx, volume_id));
         }
 
-        GLGizmosManager &gizmos_mgr = wxGetApp().plater()->canvas3D()->get_gizmos_manager();
+        GLGizmosManager &gizmos_mgr = m_plater->canvas3D()->get_gizmos_manager();
 
         if (GLGizmoScale3D *scale = dynamic_cast<GLGizmoScale3D *>(gizmos_mgr.get_gizmo(GLGizmosManager::Scale)))
             scale->enable_ununiversal_scale(!disable_ununiform_scale);
@@ -4566,14 +4566,14 @@ void ObjectList::part_selection_changed()
 
     const ItemType type = m_objects_model->GetItemType(item);
     if (!(type & itLayer)) {
-        wxGetApp().plater()->canvas3D()->handle_sidebar_focus_event("", false);
+        m_plater->canvas3D()->handle_sidebar_focus_event("", false);
     }
     // BBS
     //wxGetApp().obj_manipul() ->UpdateAndShow(update_and_show_manipulations);
     wxGetApp().obj_settings()->UpdateAndShow(update_and_show_settings);
     wxGetApp().obj_layers()  ->UpdateAndShow(update_and_show_layers);
-    wxGetApp().plater()->show_object_info();
-    wxGetApp().plater()->show_assembly_info();
+    m_plater->show_object_info();
+    m_plater->show_assembly_info();
 
     panel.Layout();
     panel.Thaw();
@@ -4761,7 +4761,7 @@ void ObjectList::update_info_items(size_t obj_idx, wxDataViewItemArray *selectio
     {
         bool shows = m_objects_model->IsSinked(item_obj);
         bool should_show = printer_technology() == ptFFF
-            && wxGetApp().plater()->canvas3D()->is_object_sinking(obj_idx);
+            && m_plater->canvas3D()->is_object_sinking(obj_idx);
         if (shows && !should_show) {
             m_objects_model->SetSinkState(false, item_obj);
         }
@@ -4840,7 +4840,7 @@ void ObjectList::update_info_items(size_t obj_idx, wxDataViewItemArray *selectio
         bool shows = this->GetColumn(colSinking)->IsShown();
         bool should_show = false;
         for (int i = 0; i < m_objects->size(); ++i) {
-            if (wxGetApp().plater()->canvas3D()->is_object_sinking(i)) {
+            if (m_plater->canvas3D()->is_object_sinking(i)) {
                 should_show = true;
                 break;
             }
@@ -4875,7 +4875,7 @@ void ObjectList::add_object_to_list(size_t obj_idx, bool call_selection_changed,
 {
     auto model_object = (*m_objects)[obj_idx];
     //BBS start add obj_idx for debug
-    PartPlateList& list = wxGetApp().plater()->get_partplate_list();
+    PartPlateList& list = m_plater->get_partplate_list();
     if (notify_partplate) {
         list.notify_instance_update(obj_idx, 0, true);
     }
@@ -5138,7 +5138,7 @@ void ObjectList::delete_from_model_and_list(const std::vector<ItemForDelete>& it
                     m_objects_model->UpdateWarningIcon(parent, get_warning_icon_name(obj->get_object_stl_stats()));
                 }
 #endif
-                wxGetApp().plater()->canvas3D()->ensure_on_bed(item->obj_idx, printer_technology() != ptSLA);
+                m_plater->canvas3D()->ensure_on_bed(item->obj_idx, printer_technology() != ptSLA);
 
                 // BBS: an object that lost its last solid part has no printable geometry; note it
                 // and remove it after the loop so index shifts don't corrupt this iteration.
@@ -5153,8 +5153,8 @@ void ObjectList::delete_from_model_and_list(const std::vector<ItemForDelete>& it
     }
 
     if (need_update) {
-        wxGetApp().plater()->update();
-        wxGetApp().plater()->object_list_changed();
+        m_plater->update();
+        m_plater->object_list_changed();
     }
 
     for (size_t id : modified_objects_ids) {
@@ -5330,7 +5330,7 @@ void ObjectList::remove()
         UnselectAll();
         update_selection(sels, sels_mode, m_objects_model);
 
-        Plater::TakeSnapshot snapshot = Plater::TakeSnapshot(wxGetApp().plater(), "Delete selected");
+        Plater::TakeSnapshot snapshot = Plater::TakeSnapshot(m_plater, "Delete selected");
 
         for (auto& item : sels)
         {
@@ -5436,7 +5436,7 @@ void ObjectList::add_layer_range_after_current(const t_layer_height_range curren
                     t_layer_height_range new_range = { middle_layer_z, next_range.second };
 
                     // BBS: remove snapshot name "Add Height Range"
-                    Plater::TakeSnapshot snapshot(wxGetApp().plater(), "");
+                    Plater::TakeSnapshot snapshot(m_plater, "");
                     changed = true;
 
                     // create new 2 layers instead of deleted one
@@ -5597,7 +5597,7 @@ bool ObjectList::edit_layer_range(const t_layer_height_range& range, const t_lay
 void ObjectList::init()
 {
     m_objects_model->Init();
-    m_objects = &wxGetApp().model().objects;
+    m_objects = &m_plater->model().objects;
 }
 
 bool ObjectList::multiple_selection() const
@@ -5786,9 +5786,9 @@ void ObjectList::update_selections()
         // In the assembly view the scene selection belongs to the independent assembly model, but this
         // ObjectList is bound to the prepare model. Map each assembly GLVolume back to its prepare-side
         // part by stable guid (assembly_src_guid -> prepare part_guid) so the correct list row is picked.
-        const bool from_assemble = wxGetApp().plater()->get_current_canvas3D()->get_canvas_type() == GLCanvas3D::ECanvasType::CanvasAssembleView;
+        const bool from_assemble = m_plater->get_current_canvas3D()->get_canvas_type() == GLCanvas3D::ECanvasType::CanvasAssembleView;
         const Model* assemble_model = from_assemble ? selection.get_model() : nullptr;
-        Selection& prepare_selection = wxGetApp().plater()->get_view3D_canvas3D()->get_selection();
+        Selection& prepare_selection = m_plater->get_view3D_canvas3D()->get_selection();
         for (auto idx : selection.get_volume_idxs()) {
             const auto gl_vol = selection.get_volume(idx);
             if (gl_vol->volume_idx() >= 0) {
@@ -5891,15 +5891,15 @@ void ObjectList::update_selections()
 
 void ObjectList::update_selections_on_canvas()
 {
-    auto canvas_type = wxGetApp().plater()->get_current_canvas3D()->get_canvas_type();
-    GLCanvas3D* canvas = canvas_type == GLCanvas3D::ECanvasType::CanvasAssembleView ? wxGetApp().plater()->get_current_canvas3D() : wxGetApp().plater()->get_view3D_canvas3D();
+    auto canvas_type = m_plater->get_current_canvas3D()->get_canvas_type();
+    GLCanvas3D* canvas = canvas_type == GLCanvas3D::ECanvasType::CanvasAssembleView ? m_plater->get_current_canvas3D() : m_plater->get_view3D_canvas3D();
     Selection& selection = canvas->get_selection();
 
     const int sel_cnt = GetSelectedItemsCount();
     if (sel_cnt == 0) {
         selection.remove_all();
         if (canvas_type != GLCanvas3D::ECanvasType::CanvasPreview)
-            wxGetApp().plater()->get_current_canvas3D()->update_gizmos_on_off_state();
+            m_plater->get_current_canvas3D()->update_gizmos_on_off_state();
         return;
     }
 
@@ -5986,7 +5986,7 @@ void ObjectList::update_selections_on_canvas()
         volume_idxs = selection.get_missing_volume_idxs_from(volume_idxs);
         if (volume_idxs.size() > 0)
         {
-            Plater::TakeSnapshot snapshot(wxGetApp().plater(), "Remove selected from list", UndoRedo::SnapshotType::Selection);
+            Plater::TakeSnapshot snapshot(m_plater, "Remove selected from list", UndoRedo::SnapshotType::Selection);
             selection.remove_volumes(mode, volume_idxs);
         }
     }
@@ -6001,13 +6001,13 @@ void ObjectList::update_selections_on_canvas()
         }
         if (selection.get_mode() == mode || !single_selection)
             volume_idxs = selection.get_unselected_volume_idxs_from(volume_idxs);
-        Plater::TakeSnapshot snapshot(wxGetApp().plater(), "Add selected to list", UndoRedo::SnapshotType::Selection);
+        Plater::TakeSnapshot snapshot(m_plater, "Add selected to list", UndoRedo::SnapshotType::Selection);
         selection.add_volumes(mode, volume_idxs, single_selection);
     }
 
     if (canvas_type != GLCanvas3D::ECanvasType::CanvasPreview)
-        wxGetApp().plater()->get_current_canvas3D()->update_gizmos_on_off_state();
-    wxGetApp().plater()->canvas3D()->render();
+        m_plater->get_current_canvas3D()->update_gizmos_on_off_state();
+    m_plater->canvas3D()->render();
 }
 
 void ObjectList::select_item(const wxDataViewItem& item)
@@ -6050,7 +6050,7 @@ void ObjectList::select_item(const ObjectVolumeID& ov_id)
 
 void ObjectList::select_items(const std::vector<ObjectVolumeID>& ov_ids)
 {
-    ModelObjectPtrs& objects = wxGetApp().model().objects;
+    ModelObjectPtrs& objects = m_plater->model().objects;
 
     wxDataViewItemArray sel_items;
     for (auto ov_id : ov_ids) {
@@ -6097,7 +6097,7 @@ void ObjectList::select_items(const wxDataViewItemArray& sels)
         SetSelections(sels);
     }
     else {
-        int curr_plate_idx = wxGetApp().plater()->get_partplate_list().get_curr_plate_index();
+        int curr_plate_idx = m_plater->get_partplate_list().get_curr_plate_index();
         on_plate_selected(curr_plate_idx);
     }
 
@@ -6142,7 +6142,7 @@ void ObjectList::expand_collapse_plate(int plate_idx, bool expand)
 
 void ObjectList::select_item_all_children()
 {
-    if (wxGetApp().plater()  && !wxGetApp().plater()->canvas3D()->get_gizmos_manager().is_allow_select_all()) {
+    if (m_plater  && !m_plater->canvas3D()->get_gizmos_manager().is_allow_select_all()) {
         return;
     }
     wxDataViewItemArray sels;
@@ -6335,16 +6335,16 @@ void ObjectList::fix_cut_selection()
 
         m_prevent_list_events = false;
     }
-    auto canvas_type = wxGetApp().plater()->get_current_canvas3D()->get_canvas_type();
+    auto canvas_type = m_plater->get_current_canvas3D()->get_canvas_type();
     if (canvas_type == GLCanvas3D::ECanvasType::CanvasView3D && is_connectors_item_selected()) {
-        Selection &selection = wxGetApp().plater()->get_view3D_canvas3D()->get_selection();
+        Selection &selection = m_plater->get_view3D_canvas3D()->get_selection();
         selection.remove_all();
     }
 }
 
 bool ObjectList::fix_cut_selection(wxDataViewItemArray &sels)
 {
-    if (wxGetApp().plater()->canvas3D()->get_gizmos_manager().get_current_type() == GLGizmosManager::Scale) {
+    if (m_plater->canvas3D()->get_gizmos_manager().get_current_type() == GLGizmosManager::Scale) {
         for (const auto &item : sels) {
             if (m_objects_model->GetItemType(item) & (itInstance | itObject) ||
                 (m_objects_model->GetItemType(item) & itSettings && m_objects_model->GetItemType(m_objects_model->GetParent(item)) & itObject)) {
@@ -6446,11 +6446,11 @@ void ObjectList::change_part_type()
     };
 
     if (volumes.empty()) {
-        collect_from_canvas(wxGetApp().plater()->canvas3D());
+        collect_from_canvas(m_plater->canvas3D());
         if (volumes.empty()) {
-            auto canvas_type = wxGetApp().plater()->get_current_canvas3D()->get_canvas_type();
+            auto canvas_type = m_plater->get_current_canvas3D()->get_canvas_type();
             if (canvas_type == GLCanvas3D::ECanvasType::CanvasView3D && is_connectors_item_selected())
-                collect_from_canvas(wxGetApp().plater()->get_view3D_canvas3D());
+                collect_from_canvas(m_plater->get_view3D_canvas3D());
         }
         if (volumes.empty())
             return;
@@ -6633,11 +6633,11 @@ void ObjectList::set_volume_type(ModelVolumeType new_type)
     };
 
     if (volumes.empty()) {
-        collect_from_canvas(wxGetApp().plater()->canvas3D());
+        collect_from_canvas(m_plater->canvas3D());
         if (volumes.empty()) {
-            auto canvas_type = wxGetApp().plater()->get_current_canvas3D()->get_canvas_type();
+            auto canvas_type = m_plater->get_current_canvas3D()->get_canvas_type();
             if (canvas_type == GLCanvas3D::ECanvasType::CanvasView3D && is_connectors_item_selected())
-                collect_from_canvas(wxGetApp().plater()->get_view3D_canvas3D());
+                collect_from_canvas(m_plater->get_view3D_canvas3D());
         }
         if (volumes.empty())
             return;
@@ -6863,7 +6863,7 @@ void ObjectList::instances_to_separated_object(const int obj_idx, const std::set
     }
 
     // update printable state for new volumes on canvas3D
-    wxGetApp().plater()->get_view3D_canvas3D()->update_instance_printable_state_for_object(new_obj_indx);
+    m_plater->get_view3D_canvas3D()->update_instance_printable_state_for_object(new_obj_indx);
     update_info_items(new_obj_indx);
 }
 
@@ -6896,7 +6896,7 @@ void ObjectList::instances_to_separated_objects(const int obj_idx)
     }
 
     // update printable state for new volumes on canvas3D
-    wxGetApp().plater()->get_view3D_canvas3D()->update_instance_printable_state_for_objects(object_idxs);
+    m_plater->get_view3D_canvas3D()->update_instance_printable_state_for_objects(object_idxs);
     for (size_t object : object_idxs)
         update_info_items(object);
 }
@@ -6908,7 +6908,7 @@ void ObjectList::split_instances()
     if (obj_idx == -1)
         return;
 
-    Plater::TakeSnapshot snapshot(wxGetApp().plater(), "Instances to Separated Objects");
+    Plater::TakeSnapshot snapshot(m_plater, "Instances to Separated Objects");
 
     if (selection.is_single_full_object())
     {
@@ -6949,7 +6949,7 @@ void ObjectList::fix_through_netfabb()
 {
     // Do not fix anything when a gizmo is open. There might be issues with updates
     // and what is worse, the snapshot time would refer to the internal stack.
-    if (!wxGetApp().plater()->get_view3D_canvas3D()->get_gizmos_manager().check_gizmos_closed_except(GLGizmosManager::Undefined))
+    if (!m_plater->get_view3D_canvas3D()->get_gizmos_manager().check_gizmos_closed_except(GLGizmosManager::Undefined))
         return;
 
     //          model_name
@@ -7013,7 +7013,7 @@ void ObjectList::fix_through_netfabb()
     if (has_paint && !wxGetApp().confirm_mesh_paint_warning())
         return;
 
-    auto plater = wxGetApp().plater();
+    auto plater = m_plater;
 
     auto fix_and_update_progress = [this, plater, model_names](const int obj_idx, const int vol_idx,
                                           int model_idx,
@@ -7103,7 +7103,7 @@ void ObjectList::fix_through_netfabb()
 
 void ObjectList::simplify()
 {
-    auto plater = wxGetApp().plater();
+    auto plater = m_plater;
     if (!plater) {
         return;
     }
@@ -7124,7 +7124,7 @@ void ObjectList::simplify()
 void GUI::ObjectList::smooth_mesh()
 {
     wxBusyCursor cursor;
-    auto plater = wxGetApp().plater();
+    auto plater = m_plater;
     if (!plater) { return; }
     plater->take_snapshot("smooth_mesh");
     std::vector<int> obj_idxs, vol_idxs;
@@ -7138,7 +7138,7 @@ void GUI::ObjectList::smooth_mesh()
         if (cur_face_count > limit_face_count) {
             auto name_str = wxString::FromUTF8(name);
             auto content = wxString::Format(_L("\"%s\" will exceed 1 million faces after this subdivision, which may increase slicing time. Do you want to continue?"), name_str);
-            WarningDialog dlg(static_cast<wxWindow *>(wxGetApp().mainframe), (is_part ? _L("Part") : _L("Object")) + " " + content, _L("BambuStudio warning"), wxYES_NO);
+            WarningDialog dlg(static_cast<wxWindow *>(m_main_frame), (is_part ? _L("Part") : _L("Object")) + " " + content, _L("BambuStudio warning"), wxYES_NO);
             if (dlg.ShowModal() == wxID_NO) {
                 return true;
             }
@@ -7149,7 +7149,7 @@ void GUI::ObjectList::smooth_mesh()
     auto show_smooth_mesh_error_dlg = [this](std::string name) {
         auto name_str = wxString::FromUTF8(name);
         auto content  = wxString::Format(_L("\"%s\" part's mesh contains errors. Please repair it first."), name_str);
-        WarningDialog dlg(static_cast<wxWindow *>(wxGetApp().mainframe), content, _L("BambuStudio warning"), wxOK);
+        WarningDialog dlg(static_cast<wxWindow *>(m_main_frame), content, _L("BambuStudio warning"), wxOK);
         dlg.ShowModal();
     };
     bool has_show_smooth_mesh_error_dlg = false;
@@ -7283,7 +7283,7 @@ void GUI::ObjectList::OnStartEditing(wxDataViewEvent &event)
         if (node->GetType() & itPlate) {
             int plate_idx = node->GetPlateIdx();
             if (plate_idx >= 0) {
-                auto plate = wxGetApp().plater()->get_partplate_list().get_plate(plate_idx);
+                auto plate = m_plater->get_partplate_list().get_plate(plate_idx);
                 m_objects_model->SetName(from_u8(plate->get_plate_name()), GetSelection());
             }
         }
@@ -7300,7 +7300,7 @@ void ObjectList::OnEditingStarted(wxDataViewEvent &event)
     event.Veto(); // Not edit with NSTableView's text
     auto col = event.GetColumn();
     auto item = event.GetItem();
-    const auto p_plater = wxGetApp().plater();
+    const auto p_plater = m_plater;
     if (col == colHeight) {
         enable_layers_editing();
         return;
@@ -7311,7 +7311,7 @@ void ObjectList::OnEditingStarted(wxDataViewEvent &event)
     } else if (col == colSupportPaint) {
         ObjectDataViewModelNode* node = (ObjectDataViewModelNode*)item.GetID();
         if (node && node->HasSupportPainting()) {
-            GLGizmosManager& gizmos_mgr = wxGetApp().plater()->get_view3D_canvas3D()->get_gizmos_manager();
+            GLGizmosManager& gizmos_mgr = m_plater->get_view3D_canvas3D()->get_gizmos_manager();
             if (gizmos_mgr.get_current_type() != GLGizmosManager::EType::FdmSupports)
                 gizmos_mgr.open_gizmo(GLGizmosManager::EType::FdmSupports);
             else
@@ -7321,7 +7321,7 @@ void ObjectList::OnEditingStarted(wxDataViewEvent &event)
     } else if (col == colFuzzySkin) {
         ObjectDataViewModelNode *node = (ObjectDataViewModelNode *) item.GetID();
         if (node && node->HasFuzzySkinPainting()) {
-            GLGizmosManager &gizmos_mgr = wxGetApp().plater()->get_view3D_canvas3D()->get_gizmos_manager();
+            GLGizmosManager &gizmos_mgr = m_plater->get_view3D_canvas3D()->get_gizmos_manager();
             if (gizmos_mgr.get_current_type() != GLGizmosManager::EType::FuzzySkin)
                 gizmos_mgr.open_gizmo(GLGizmosManager::EType::FuzzySkin);
             else
@@ -7332,7 +7332,7 @@ void ObjectList::OnEditingStarted(wxDataViewEvent &event)
     else if (col == colColorPaint) {
         ObjectDataViewModelNode* node = (ObjectDataViewModelNode*)item.GetID();
         if (node && node->HasColorPainting()) {
-            GLGizmosManager& gizmos_mgr = wxGetApp().plater()->get_view3D_canvas3D()->get_gizmos_manager();
+            GLGizmosManager& gizmos_mgr = m_plater->get_view3D_canvas3D()->get_gizmos_manager();
             if (gizmos_mgr.get_current_type() != GLGizmosManager::EType::MmuSegmentation)
                 gizmos_mgr.open_gizmo(GLGizmosManager::EType::MmuSegmentation);
             else
@@ -7341,7 +7341,7 @@ void ObjectList::OnEditingStarted(wxDataViewEvent &event)
         return;
     }
     else if (col == colSinking) {
-        Plater *    plater = wxGetApp().plater();
+        Plater *    plater = m_plater;
         GLCanvas3D *cnv    = plater->canvas3D();
         Plater::TakeSnapshot(plater, "Shift objects to bed");
         int obj_idx, vol_idx;
@@ -7393,7 +7393,7 @@ void ObjectList::OnEditingDone(wxDataViewEvent &event)
             int plate_idx = -1;
             m_objects_model->GetItemType(event.GetItem(), plate_idx);
             if (plate_idx >= 0) {
-                auto plate = wxGetApp().plater()->get_partplate_list().get_plate(plate_idx);
+                auto plate = m_plater->get_partplate_list().get_plate(plate_idx);
                 m_objects_model->SetCurSelectedPlateFullName(plate_idx, plate->get_plate_name());
             }
         }
@@ -7413,7 +7413,7 @@ void ObjectList::OnEditingDone(wxDataViewEvent &event)
 	m_last_selected_column = -1;
 #endif //__WXMSW__
 
-    Plater* plater = wxGetApp().plater();
+    Plater* plater = m_plater;
     if (plater)
         plater->set_current_canvas_as_dirty();
 }
@@ -7432,7 +7432,7 @@ void ObjectList::on_set_extruder_timer(wxTimerEvent& evt)
 void ObjectList::set_extruder_for_selected_items(const int extruder)
 {
     // BBS: check extruder id
-    std::vector<std::string> colors = wxGetApp().plater()->get_extruder_colors_from_plater_config();
+    std::vector<std::string> colors = m_plater->get_extruder_colors_from_plater_config();
     if (extruder > colors.size())
         return;
 
@@ -7511,15 +7511,15 @@ void ObjectList::set_extruder_for_selected_items(const int extruder)
     }
 
     // update scene
-    wxGetApp().plater()->get_partplate_list().reset_thumbnail_assembly_view_data();
-    wxGetApp().plater()->update();
+    m_plater->get_partplate_list().reset_thumbnail_assembly_view_data();
+    m_plater->update();
 
     // The flagged-slot notifications only name slots the current plate actually prints with, so the
     // answer changes the moment an object is pointed at a different one. Nothing here went through
     // object_list_changed(), which is where that refresh normally hangs, so the message stayed as it
     // was until the next plate switch. Re-running it is cheap: with no flagged slot it does nothing,
     // and it only pushes when the resulting text differs from what is already on screen.
-    wxGetApp().plater()->sidebar().update_incompatible_nozzle_notifications();
+    m_plater->sidebar().update_incompatible_nozzle_notifications();
 
     // BBS: update extruder/filament column
     Refresh();
@@ -7563,7 +7563,7 @@ void ObjectList::reload_all_plates(bool notify_partplate)
     m_objects_model->ResetAll();
     m_prevent_list_events = false;
 
-    PartPlateList& ppl = wxGetApp().plater()->get_partplate_list();
+    PartPlateList& ppl = m_plater->get_partplate_list();
     for (int i = 0; i < ppl.get_plate_count(); i++) {
         PartPlate* pp = ppl.get_plate(i);
         m_objects_model->AddPlate(pp, wxEmptyString);
@@ -7587,9 +7587,9 @@ void ObjectList::reload_all_plates(bool notify_partplate)
     m_prevent_canvas_selection_update = false;
 
     // update scene
-    wxGetApp().plater()->update();
+    m_plater->update();
     // update printable states on canvas
-    wxGetApp().plater()->get_view3D_canvas3D()->update_instance_printable_state_for_objects(obj_idxs);
+    m_plater->get_view3D_canvas3D()->update_instance_printable_state_for_objects(obj_idxs);
     ppl.update_plate_trans(ppl.get_plate_count());
 }
 
@@ -7609,14 +7609,14 @@ void ObjectList::on_plate_selected(int plate_index)
 void ObjectList::notify_instance_updated(int obj_idx)
 {
     const int inst_cnt = (*m_objects)[obj_idx]->instances.size();
-    PartPlateList& list = wxGetApp().plater()->get_partplate_list();
+    PartPlateList& list = m_plater->get_partplate_list();
     for (int index = 0; index < inst_cnt; index ++)
         list.notify_instance_update(obj_idx, index);
 }
 
 void ObjectList::update_after_undo_redo()
 {
-    Plater::SuppressSnapshots suppress(wxGetApp().plater());
+    Plater::SuppressSnapshots suppress(m_plater);
     //BBS: undo/redo will rebuild all the plates before
     //no need to notify instance to partplate
     reload_all_plates(false);
@@ -7710,11 +7710,11 @@ void ObjectList::toggle_printable_state()
     obj_idxs.erase(unique(obj_idxs.begin(), obj_idxs.end()), obj_idxs.end());
 
     // update printable state on canvas
-    wxGetApp().plater()->get_view3D_canvas3D()->update_instance_printable_state_for_objects(obj_idxs);
+    m_plater->get_view3D_canvas3D()->update_instance_printable_state_for_objects(obj_idxs);
 
     // update scene
-    wxGetApp().plater()->update();
-    wxGetApp().plater()->reload_paint_after_background_process_apply();
+    m_plater->update();
+    m_plater->reload_paint_after_background_process_apply();
 }
 
 void ObjectList::enable_layers_editing()
@@ -7731,7 +7731,7 @@ void ObjectList::enable_layers_editing()
         return;
     //take_snapshot("");
 
-    auto view3d = wxGetApp().plater()->get_view3D_canvas3D();
+    auto view3d = m_plater->get_view3D_canvas3D();
     if (view3d != nullptr && m_objects_model->IsVariableHeight(frst_item)){
         view3d->enable_layers_editing(true);
     }
@@ -7775,7 +7775,7 @@ void ObjectList::apply_object_instance_transfrom_to_all_volumes(ModelObject *mod
     model_object->translate_instances(original_instance_center);
 
     // update the cache data in selection to keep the data of ModelVolume and GLVolume are consistent
-    wxGetApp().plater()->update();
+    m_plater->update();
 }
 
 } //namespace GUI

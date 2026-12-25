@@ -285,7 +285,9 @@ public:
         eExportAllSlicedFile = 8,
         ePrintMultiMachine   = 9,
         eSendMultiApp        = 10,
-        eSendMultiAppAll     = 11
+        eSendMultiAppAll     = 11,
+        // FORK: hand the sliced plate to Bambu Connect, which owns the printer link.
+        eSendToBambuConnect  = 12
     };
 
     void update_layout();

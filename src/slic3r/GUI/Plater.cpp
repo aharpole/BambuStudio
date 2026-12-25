@@ -28059,6 +28059,74 @@ void Plater::export_gcode_3mf(bool export_all)
     }
 }
 
+// FORK: export the current sliced plate and hand it to Bambu Connect.
+// Bambu Connect owns the printer connection; this app just slices and exports.
+// Scheme (documented by Bambu, as used by Orca/EdgeSlicer):
+//   bambu-connect://import-file?path=<enc abs path>&name=<enc name>&version=1.0.0
+// The file is the sliced .gcode.3mf; Connect then lets the user pick the
+// printer and start the print (it does not auto-print).
+void Plater::send_to_bambu_connect()
+{
+    if (p->model.objects.empty())
+        return;
+
+    PartPlate *plate = p->partplate_list.get_curr_plate();
+    if (plate == nullptr || !plate->is_slice_result_ready_for_print()) {
+        MessageDialog(this,
+            _L("Slice the plate first, then send it to Bambu Connect."),
+            _L("Send to Bambu Connect"), wxOK | wxICON_INFORMATION).ShowModal();
+        return;
+    }
+
+    // Reuse the app's own safe sliced-file name, e.g. "Project_plate_1.gcode.3mf".
+    wxString wx_fname = get_export_gcode_filename(".gcode.3mf", true, false);
+    std::string fname = into_u8(wx_fname);
+    if (fname.empty())
+        fname = "BambuStudio.gcode.3mf";
+    std::string display_name = fname;
+    if (boost::iends_with(display_name, ".gcode.3mf"))
+        display_name = display_name.substr(0, display_name.size() - 10);
+
+    fs::path dir = fs::temp_directory_path() / "BambuStudio" / "bambu-connect";
+    boost::system::error_code ec;
+    fs::create_directories(dir, ec);
+    fs::path out = dir / fname;
+
+    int plate_idx  = p->partplate_list.get_curr_plate_index();
+    int export_ret = export_3mf(out, SaveStrategy::Silence | SaveStrategy::SplitModel | SaveStrategy::WithGcode | SaveStrategy::SkipModel, plate_idx);
+    if (export_ret < 0) {
+        MessageDialog(this,
+            _L("Failed to export the sliced file for Bambu Connect.\nPlease check free disk space and try again."),
+            _L("Send to Bambu Connect"), wxOK | wxICON_WARNING).ShowModal();
+        return;
+    }
+
+    const std::string url = "bambu-connect://import-file?path=" + wxGetApp().url_encode(out.string())
+                          + "&name=" + wxGetApp().url_encode(display_name)
+                          + "&version=1.0.0";
+    BOOST_LOG_TRIVIAL(info) << "send_to_bambu_connect: opening " << url;
+
+    long code = -1;
+#ifdef __APPLE__
+    const char *argv[] = { "open", url.c_str(), nullptr };
+    code = ::wxExecute(const_cast<char **>(argv), wxEXEC_SYNC);
+#elif defined(_WIN32)
+    // explorer.exe reliably hands a URL to its scheme handler; quote it because
+    // the URL contains '='.
+    code = ::wxExecute("explorer \"" + wxString::FromUTF8(url) + "\"", wxEXEC_SYNC);
+#else
+    const char *argv[] = { "xdg-open", url.c_str(), nullptr };
+    code = ::wxExecute(const_cast<char **>(argv), wxEXEC_SYNC);
+#endif
+
+    if (code != 0) {
+        BOOST_LOG_TRIVIAL(warning) << "send_to_bambu_connect: launcher returned " << code;
+        MessageDialog(this,
+            _L("Could not open Bambu Connect. Make sure Bambu Connect is installed, then try again."),
+            _L("Send to Bambu Connect"), wxOK | wxICON_WARNING).ShowModal();
+    }
+}
+
 void Plater::send_gcode_finish(wxString name)
 {
     auto out_str = GUI::format(_L("The file %s has been sent to the printer's storage space and can be viewed on the printer."), name);

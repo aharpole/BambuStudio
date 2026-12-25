@@ -628,6 +628,10 @@ public:
     void send_to_printer(bool isall = false);
     void export_gcode(bool prefer_removable);
     void export_gcode_3mf(bool export_all = false);
+    // FORK: hand the current sliced plate to Bambu Connect via its documented
+    // bambu-connect://import-file URL scheme, so the printer connection lives in
+    // one Bambu Connect instance while several projects stay open here.
+    void send_to_bambu_connect();
     void send_gcode_finish(wxString name);
     void export_core_3mf();
     static TriangleMesh combine_mesh_fff(const ModelObject& mo, int instance_id, std::function<void(const std::string&)> notify_func = {});

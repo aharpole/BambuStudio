@@ -2560,6 +2560,9 @@ wxBoxSizer* MainFrame::create_side_tools()
                 wxPostEvent(m_plater, SimpleEvent(EVT_GLTOOLBAR_SEND_MULTI_APP));
             else if (m_print_select == eSendMultiAppAll)
                 wxPostEvent(m_plater, SimpleEvent(EVT_GLTOOLBAR_SEND_MULTI_APP_ALL));
+            // FORK: hand the current sliced plate to Bambu Connect, which owns the printer link.
+            else if (m_print_select == eSendToBambuConnect)
+                m_plater->send_to_bambu_connect();
             /* else if (m_print_select == ePrintMultiMachine)
                  wxPostEvent(m_plater, SimpleEvent(EVT_GLTOOLBAR_PRINT_MULTI_MACHINE));*/
         });
@@ -2724,10 +2727,23 @@ wxBoxSizer* MainFrame::create_side_tools()
                     p->Dismiss();
                     });
 
+                // FORK: hand the current sliced plate to Bambu Connect, which owns the printer link.
+                SideButton* send_to_bambu_connect_btn = new SideButton(p, _L("Send to Bambu Connect"), "");
+                send_to_bambu_connect_btn->SetCornerRadius(0);
+                send_to_bambu_connect_btn->Bind(wxEVT_BUTTON, [this, p](wxCommandEvent&) {
+                    m_print_btn->SetLabel(_L("Send to Connect"));
+                    m_print_select = eSendToBambuConnect;
+                    m_print_enable = get_enable_print_status();
+                    m_print_btn->Enable(m_print_enable);
+                    this->Layout();
+                    p->Dismiss();
+                    });
+
                 p->append_button(print_plate_btn);
                 p->append_button(print_all_btn);
                 p->append_button(send_to_printer_btn);
                 p->append_button(send_to_printer_all_btn);
+                p->append_button(send_to_bambu_connect_btn);
                 p->append_button(export_sliced_file_btn);
                 p->append_button(export_all_sliced_file_btn);
 
@@ -2957,6 +2973,13 @@ bool MainFrame::get_enable_print_status()
         if (!part_plate_list.is_all_slice_results_ready_for_print()) {
             enable = false;
         }
+    }
+    // FORK: Bambu Connect takes one sliced plate, so gate it like ePrintPlate.
+    else if (m_print_select == eSendToBambuConnect) {
+        if (!current_plate->is_slice_result_ready_for_print()) {
+            enable = false;
+        }
+        enable = enable && !is_all_plates;
     }
 
     BOOST_LOG_TRIVIAL(info) << boost::format("m_print_select %1%, enable= %2% ")%m_print_select %enable;
@@ -3467,6 +3490,11 @@ void MainFrame::init_menubar_as_editor()
         append_menu_item(export_menu, wxID_ANY, _L("Export all plate sliced file") + dots/* + "\tCtrl+G"*/, _L("Export all plate sliced file"),
             [this](wxCommandEvent&) { if (m_plater) wxPostEvent(m_plater, SimpleEvent(EVT_GLTOOLBAR_EXPORT_ALL_SLICED_FILE)); }, "menu_export_sliced_file", nullptr,
             [this]() {return can_export_all_gcode(); }, this);
+
+        // FORK: hand the sliced plate to Bambu Connect, which owns the printer link.
+        append_menu_item(export_menu, wxID_ANY, _L("Send to Bambu Connect") + dots, _L("Slice, then send the current plate to Bambu Connect to print"),
+            [this](wxCommandEvent&) { if (m_plater) m_plater->send_to_bambu_connect(); }, "menu_export_sliced_file", nullptr,
+            [this](){return can_export_gcode(); }, this);
 
         append_menu_item(export_menu, wxID_ANY, _L("Export G-code") + dots/* + "\tCtrl+G"*/, _L("Export current plate as G-code"),
             [this](wxCommandEvent&) { if (m_plater) m_plater->export_gcode(false); }, "menu_export_gcode", nullptr,

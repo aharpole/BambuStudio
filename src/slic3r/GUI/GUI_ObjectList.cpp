@@ -1794,12 +1794,15 @@ void ObjectList::list_manipulation(const wxPoint& mouse_pos, bool evt_context_me
 
             get_selected_item_indexes(obj_idx, vol_idx, item);
             //wxGetApp().plater()->PopupObjectTable(obj_idx, vol_idx, mouse_pos);
+            Tab *config_tab = nullptr;
             if (m_objects_model->GetItemType(item) & itPlate)
-                dynamic_cast<TabPrintPlate*>(wxGetApp().get_plate_tab())->reset_model_config();
+                config_tab = wxGetApp().get_plate_tab();
             else if (m_objects_model->GetItemType(item) & itLayer)
-                dynamic_cast<TabPrintLayer*>(wxGetApp().get_layer_tab())->reset_model_config();
+                config_tab = wxGetApp().get_layer_tab();
             else
-                dynamic_cast<TabPrintModel*>(wxGetApp().get_model_tab(vol_idx >= 0))->reset_model_config();
+                config_tab = wxGetApp().get_model_tab(vol_idx >= 0);
+            if (auto *model_tab = dynamic_cast<TabPrintModel*>(config_tab))
+                model_tab->reset_model_config();
             wxGetApp().params_panel()->notify_object_config_changed();
         }
         else if (col_num == colName)
@@ -4590,9 +4593,10 @@ wxDataViewItem ObjectList::add_settings_item(wxDataViewItem parent_item, const D
 
     SettingsFactory::Bundle cat_options = SettingsFactory::get_bundle(config, is_object_settings, is_layer_settings);
     if (is_layer_settings) {
+        // The object tab only exists once the active window has finished creating it.
         auto tab_object = dynamic_cast<TabPrintModel*>(wxGetApp().get_model_tab());
-        auto object_cfg = tab_object->get_config();
-        if (config->opt_float("layer_height") == object_cfg->opt_float("layer_height")) {
+        auto object_cfg = tab_object ? tab_object->get_config() : nullptr;
+        if (object_cfg && config->opt_float("layer_height") == object_cfg->opt_float("layer_height")) {
             SettingsFactory::Bundle new_cat_options;
             for (auto cat_opt : cat_options) {
                 std::vector<string> temp;
@@ -7348,7 +7352,8 @@ void ObjectList::OnEditingStarted(wxDataViewEvent &event)
 
         get_selected_item_indexes(obj_idx, vol_idx, item);
         //wxGetApp().plater()->PopupObjectTable(obj_idx, vol_idx, mouse_pos);
-        dynamic_cast<TabPrintModel*>(wxGetApp().get_model_tab(vol_idx >= 0))->reset_model_config();
+        if (auto *model_tab = dynamic_cast<TabPrintModel*>(wxGetApp().get_model_tab(vol_idx >= 0)))
+            model_tab->reset_model_config();
         return;
     }
     if (col != colFilament && col != colName)

@@ -617,6 +617,11 @@ public:
 
 	void update_model_config();
 
+	// The tab whose config this one layers its per-model overrides on top of. Set by the
+	// frame that creates the tabs, so a tab never has to look its parent up through the
+	// application wide tab lists (which hold every frame's tabs, not just its own).
+	void set_parent_tab(Tab *parent_tab) { m_parent_tab = parent_tab; }
+
 	virtual void reset_model_config();
 
 	bool has_key(std::string const &key);
@@ -667,7 +672,7 @@ private:
 protected:
 	std::vector<std::string> m_keys;
 	PresetCollection m_prints;
-	Tab * m_parent_tab;
+	Tab * m_parent_tab { nullptr };
 	std::map<ObjectBase *, ModelConfig *> m_object_configs;
 	std::vector<std::string> m_all_keys;
 	std::vector<std::string> m_null_keys;

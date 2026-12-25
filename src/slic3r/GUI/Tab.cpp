@@ -3749,6 +3749,10 @@ void TabPrintModel::build()
 void TabPrintModel::set_model_config(std::map<ObjectBase *, ModelConfig *> const & object_configs)
 {
     m_object_configs = object_configs;
+    // The parent tab is looked up while the window builds its tabs, and is torn down with
+    // it; without it there is no global config to inherit from, so there is nothing to do.
+    if (m_parent_tab == nullptr)
+        return;
     m_prints.get_selected_preset().config.apply(*m_parent_tab->m_config);
     update_model_config();
     // m_config now describes a different scope; a baseline left over from the previous selection
@@ -3778,8 +3782,10 @@ void TabPrintModel::update_model_config()
     if (m_config_manipulation.is_applying()) {
         return;
     }
+    if (m_parent_tab == nullptr)
+        return;
     m_config->apply(*m_parent_tab->m_config);
-    if (m_type != Preset::TYPE_PLATE) {
+    if (m_type != Preset::TYPE_PLATE && wxGetApp().plate_tab != nullptr) {
         m_config->apply_only(*wxGetApp().plate_tab->get_config(), plate_keys);
     }
     m_null_keys.clear();
@@ -4190,12 +4196,12 @@ void TabPrintModel::reload_config()
                 m_all_keys = concat(m_all_keys, {k});
             }
             if (inull != m_null_keys.end()) m_null_keys.erase(inull);
-        } else {
+        } else if (m_parent_tab != nullptr) {
             m_parent_tab->m_config->apply_only(*m_config, {k});
             super_changed = true;
         }
     }
-    if (super_changed) {
+    if (super_changed && m_parent_tab != nullptr) {
         m_parent_tab->update_dirty();
         m_parent_tab->reload_config();
         m_parent_tab->update();
@@ -4213,7 +4219,8 @@ void TabPrintModel::update_custom_dirty(std::vector<std::string> &dirty_options,
 TabPrintPlate::TabPrintPlate(ParamsPanel* parent) :
     TabPrintModel(parent, plate_keys)
 {
-    m_parent_tab = wxGetApp().get_tab(Preset::TYPE_PRINT);
+    // m_parent_tab is wired up by the frame that creates the tabs (see
+    // MainFrame::create_preset_tabs).
     m_type = Preset::TYPE_PLATE;
     m_keys = concat(m_keys, plate_keys);
 }
@@ -4461,7 +4468,7 @@ void TabPrintPlate::update_custom_dirty(std::vector<std::string> &dirty_options,
 TabPrintObject::TabPrintObject(ParamsPanel* parent) :
     TabPrintModel(parent, concat(PrintObjectConfig().keys(), PrintRegionConfig().keys()))
 {
-    m_parent_tab = wxGetApp().get_tab(Preset::TYPE_PRINT);
+    // m_parent_tab is wired up by the frame that creates the tabs.
 }
 
 void TabPrintObject::notify_changed(ObjectBase * object)
@@ -4484,7 +4491,7 @@ std::vector<ModelObject *> TabPrintObject::support_combo_objects() const
 TabPrintPart::TabPrintPart(ParamsPanel* parent) :
     TabPrintModel(parent, PrintRegionConfig().keys())
 {
-    m_parent_tab = wxGetApp().get_model_tab();
+    // m_parent_tab is wired up by the frame that creates the tabs.
 }
 
 void TabPrintPart::build()
@@ -4548,15 +4555,15 @@ static std::string layer_height = "layer_height";
 TabPrintLayer::TabPrintLayer(ParamsPanel* parent) :
     TabPrintModel(parent, substruct(concat({ layer_height }, PrintRegionConfig().keys()), { "cross_part_color_penetration" }))
 {
-    m_parent_tab = wxGetApp().get_model_tab();
+    // m_parent_tab is wired up by the frame that creates the tabs.
 }
 
 void TabPrintLayer::notify_changed(ObjectBase * object)
 {
+    const ConfigOption *parent_layer_height = m_parent_tab ? m_parent_tab->get_config()->option(layer_height) : nullptr;
     for (auto config : m_object_configs) {
-        if (!config.second->has(layer_height)) {
-            auto option = m_parent_tab->get_config()->option(layer_height);
-            config.second->set_key_value(layer_height, option->clone());
+        if (!config.second->has(layer_height) && parent_layer_height != nullptr) {
+            config.second->set_key_value(layer_height, parent_layer_height->clone());
         }
         auto objects_list = wxGetApp().obj_list();
         wxDataViewItemArray items;
@@ -4569,6 +4576,8 @@ void TabPrintLayer::notify_changed(ObjectBase * object)
 void TabPrintLayer::update_custom_dirty(std::vector<std::string> &dirty_options, std::vector<std::string> &nonsys_options)
 {
     TabPrintModel::update_custom_dirty(dirty_options, nonsys_options);
+    if (m_parent_tab == nullptr)
+        return;
     auto option = m_parent_tab->get_config()->option(layer_height);
     for (auto config : m_object_configs) {
         if (!config.second->has(layer_height)) {
@@ -7213,9 +7222,15 @@ bool Tab::select_preset(
         PresetWithVendorProfile printer_profile = m_preset_bundle->printers.get_edited_preset_with_vendor_profile();
         PrinterTechnology  printer_technology = printer_profile.preset.printer_technology();
         PresetCollection  &dependent = (printer_technology == ptFFF) ? m_preset_bundle->filaments : m_preset_bundle->sla_materials;
+        Preset            *new_print_preset_ptr = m_presets->find_preset(preset_name, true);
+        if (new_print_preset_ptr == nullptr) {
+            // The preset may have been uninstalled since the name was captured.
+            BOOST_LOG_TRIVIAL(warning) << "Unable to select missing print preset: " << preset_name;
+            return false;
+        }
         bool 			   old_preset_dirty = dependent.current_is_dirty();
         bool 			   new_preset_compatible = is_compatible_with_print(dependent.get_edited_preset_with_vendor_profile(),
-        	m_presets->get_preset_with_vendor_profile(*m_presets->find_preset(preset_name, true)), printer_profile);
+        	m_presets->get_preset_with_vendor_profile(*new_print_preset_ptr), printer_profile);
         if (! canceled)
             canceled = old_preset_dirty && ! new_preset_compatible && ! may_discard_current_dirty_preset(&dependent, preset_name, false, option) && !force_select;
         if (! canceled) {
@@ -7234,7 +7249,13 @@ bool Tab::select_preset(
         //
         // With the introduction of the SLA printer types, we need to support switching between
         // the FFF and SLA printers.
-        const Preset 		&new_printer_preset     = *m_presets->find_preset(preset_name, true);
+        Preset              *new_printer_preset_ptr = m_presets->find_preset(preset_name, true);
+        if (new_printer_preset_ptr == nullptr) {
+            // The preset may have been uninstalled since the name was captured.
+            BOOST_LOG_TRIVIAL(warning) << "Unable to select missing printer preset: " << preset_name;
+            return false;
+        }
+        const Preset 		&new_printer_preset     = *new_printer_preset_ptr;
 		const PresetWithVendorProfile new_printer_preset_with_vendor_profile = m_presets->get_preset_with_vendor_profile(new_printer_preset);
         PrinterTechnology    old_printer_technology = m_presets->get_edited_preset().printer_technology();
         PrinterTechnology    new_printer_technology = new_printer_preset.printer_technology();
@@ -7409,9 +7430,11 @@ bool Tab::select_preset(
              * to the corresponding printer_technology
              */
             const PrinterTechnology printer_technology = m_presets->get_edited_preset().printer_technology();
-            if (printer_technology == ptFFF && m_dependent_tabs.front() != Preset::Type::TYPE_PRINT)
+            if (printer_technology == ptFFF &&
+                (m_dependent_tabs.empty() || m_dependent_tabs.front() != Preset::Type::TYPE_PRINT))
                 m_dependent_tabs = { Preset::Type::TYPE_PRINT, Preset::Type::TYPE_FILAMENT };
-            else if (printer_technology == ptSLA && m_dependent_tabs.front() != Preset::Type::TYPE_SLA_PRINT)
+            else if (printer_technology == ptSLA &&
+                     (m_dependent_tabs.empty() || m_dependent_tabs.front() != Preset::Type::TYPE_SLA_PRINT))
                 m_dependent_tabs = { Preset::Type::TYPE_SLA_PRINT, Preset::Type::TYPE_SLA_MATERIAL };
         }
 

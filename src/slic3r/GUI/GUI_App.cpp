@@ -7850,12 +7850,13 @@ Tab* GUI_App::get_plate_tab()
 
 Tab* GUI_App::get_model_tab(bool part)
 {
-    return model_tabs_list[part ? 1 : 0];
+    const size_t index = part ? 1 : 0;
+    return index < model_tabs_list.size() ? model_tabs_list[index] : nullptr;
 }
 
 Tab* GUI_App::get_layer_tab()
 {
-    return model_tabs_list[2];
+    return model_tabs_list.size() > 2 ? model_tabs_list[2] : nullptr;
 }
 
 ConfigOptionMode GUI_App::get_mode()

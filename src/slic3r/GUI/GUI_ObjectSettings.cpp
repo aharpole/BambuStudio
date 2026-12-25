@@ -269,6 +269,10 @@ bool ObjectSettings::update_settings_list()
     auto tab_volume = dynamic_cast<TabPrintModel*>(wxGetApp().get_model_tab(true));
     auto tab_layer = dynamic_cast<TabPrintModel*>(wxGetApp().get_layer_tab());
 
+    // These tabs only exist once the active window has finished creating them.
+    if (tab_plate == nullptr || tab_object == nullptr || tab_volume == nullptr || tab_layer == nullptr)
+        return false;
+
     if (is_plate_settings) {
         tab_plate->set_model_config(plate_configs);
         tab_object->set_model_config({});

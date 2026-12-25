@@ -855,7 +855,7 @@ public:
 
     std::vector<Tab *>      tabs_list;
     std::vector<Tab *>      model_tabs_list;
-    Tab*                    plate_tab;
+    Tab*                    plate_tab { nullptr };
 
 	RemovableDriveManager* removable_drive_manager() { return m_removable_drive_manager.get(); }
 	OtherInstanceMessageHandler* other_instance_message_handler() { return m_other_instance_message_handler.get(); }

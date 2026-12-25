@@ -129,17 +129,25 @@ public:
     ProgressIndicator * get_pri() { return m_progress.get(); }
     const ProgressIndicator * get_pri() const  { return m_progress.get(); }
 
+    // Both of these are Ctl methods, so they are called from the worker thread, while the
+    // progress indicator they talk to manipulates windows (the sending status bar resizes
+    // its dialog through its height-changed callback). Touching windows off the main thread
+    // traps on macOS, so route them through the output queue like update_status() does.
     void clear_percent() override
     {
         if (m_progress) {
-            m_progress->clear_percent();
+            auto progress = m_progress;
+            call_on_main_thread([progress]() { progress->clear_percent(); });
         }
     }
 
     void show_error_info(const std::string &msg, int code, const std::string &description, const std::string &extra) override
     {
         if (m_progress) {
-            m_progress->show_error_info(from_u8(msg), code, from_u8(description), from_u8(extra));
+            auto progress = m_progress;
+            call_on_main_thread([progress, msg, code, description, extra]() {
+                progress->show_error_info(from_u8(msg), code, from_u8(description), from_u8(extra));
+            });
         }
     }
 

@@ -112,16 +112,6 @@ std::pair<std::string, std::vector<size_t>> SlicingProcessCompletedEvent::format
     return std::make_pair(std::move(error), std::vector<size_t>{monospace});
 }
 
-BackgroundSlicingProcess::BackgroundSlicingProcess()
-{
-	//BBS: move this logic to part plate
-#if 0
-    boost::filesystem::path temp_path(wxStandardPaths::Get().GetTempDir().utf8_str().data());
-    temp_path /= (boost::format(".%1%.gcode") % get_current_pid()).str();
-	m_temp_output_path = temp_path.string();
-#endif
-}
-
 BackgroundSlicingProcess::~BackgroundSlicingProcess()
 {
 	this->stop();
@@ -207,7 +197,8 @@ std::string BackgroundSlicingProcess::output_filepath_for_project(const boost::f
 void BackgroundSlicingProcess::process_fff()
 {
     assert(m_print == m_fff_print);
-    PresetBundle &preset_bundle = *wxGetApp().preset_bundle;
+    assert(m_preset_bundle != nullptr);
+    PresetBundle &preset_bundle = *m_preset_bundle;
     m_fff_print->set_BBL_Printer(preset_bundle.printers.get_edited_preset().is_bbl_vendor_preset(&preset_bundle));
 	//BBS: add the logic to process from an existed gcode file
 	if (m_print->finished()) {
@@ -217,7 +208,7 @@ void BackgroundSlicingProcess::process_fff()
 		// Post the Slicing Finished message for the G-code viewer to update.
 		// Passing the timestamp
 		evt.SetInt((int)(m_fff_print->step_state_with_timestamp(PrintStep::psSlicingFinished).timestamp));
-		wxQueueEvent(GUI::wxGetApp().mainframe->m_plater, evt.Clone());
+		wxQueueEvent(m_plater, evt.Clone());
 
 		m_temp_output_path = this->get_current_plate()->get_tmp_gcode_path();
 		if (! m_export_path.empty()) {
@@ -261,7 +252,7 @@ void BackgroundSlicingProcess::process_fff()
 		// Post the Slicing Finished message for the G-code viewer to update.
 		// Passing the timestamp
 		evt.SetInt((int)(m_fff_print->step_state_with_timestamp(PrintStep::psSlicingFinished).timestamp));
-		wxQueueEvent(GUI::wxGetApp().mainframe->m_plater, evt.Clone());
+		wxQueueEvent(m_plater, evt.Clone());
 
 		//BBS: add plate index into render params
 		m_temp_output_path = this->get_current_plate()->get_tmp_gcode_path();
@@ -271,10 +262,10 @@ void BackgroundSlicingProcess::process_fff()
 	}
 	if (this->set_step_started(bspsGCodeFinalize)) {
 	    if (! m_export_path.empty()) {
-			wxQueueEvent(GUI::wxGetApp().mainframe->m_plater, new wxCommandEvent(m_event_export_began_id));
+			wxQueueEvent(m_plater, new wxCommandEvent(m_event_export_began_id));
 			export_gcode();
 	    } else if (! m_upload_job.empty()) {
-			wxQueueEvent(GUI::wxGetApp().mainframe->m_plater, new wxCommandEvent(m_event_export_began_id));
+			wxQueueEvent(m_plater, new wxCommandEvent(m_event_export_began_id));
 			prepare_upload();
 	    } else {
 			m_print->set_status(100, _utf8(L("Slicing complete")));
@@ -300,7 +291,7 @@ void BackgroundSlicingProcess::process_sla()
     m_print->process();
     if (this->set_step_started(bspsGCodeFinalize)) {
         if (! m_export_path.empty()) {
-			wxQueueEvent(GUI::wxGetApp().mainframe->m_plater, new wxCommandEvent(m_event_export_began_id));
+			wxQueueEvent(m_plater, new wxCommandEvent(m_event_export_began_id));
 
             const std::string export_path = m_sla_print->print_statistics().finalize_output_path(m_export_path);
 
@@ -378,8 +369,8 @@ void BackgroundSlicingProcess::thread_proc()
 			SlicingProcessCompletedEvent evt(m_event_finished_id, 0,
 				(m_state == STATE_CANCELED) ? SlicingProcessCompletedEvent::Cancelled :
 				exception ? SlicingProcessCompletedEvent::Error : SlicingProcessCompletedEvent::Finished, exception);
-			BOOST_LOG_TRIVIAL(info) << boost::format("send SlicingProcessCompletedEvent to main, status %1%")%evt.status();
-			wxQueueEvent(GUI::wxGetApp().mainframe->m_plater, evt.Clone());
+			BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << boost::format(": send SlicingProcessCompletedEvent to main, status %1%")%evt.status();
+			wxQueueEvent(m_plater, evt.Clone());
 		}
 		else {
 			//BBS: internal cancel
@@ -606,8 +597,8 @@ bool BackgroundSlicingProcess::stop()
 			// Notify UI that slicing was canceled so it can clean up (hide progress bar, etc.)
 			SlicingProcessCompletedEvent evt(m_event_finished_id, 0,
 				SlicingProcessCompletedEvent::Cancelled, std::exception_ptr());
-			wxQueueEvent(GUI::wxGetApp().mainframe->m_plater, evt.Clone());
-			BOOST_LOG_TRIVIAL(info) << "exit (force-canceled, thread orphaned)" << std::endl;
+			wxQueueEvent(m_plater, evt.Clone());
+			BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << ", exit (force-canceled, thread orphaned)" << std::endl;
 			return true;
 		}
 		// In the "Canceled" state. Reset the state to "Idle".
@@ -698,7 +689,7 @@ bool BackgroundSlicingProcess::execute_ui_task(std::function<void()> task)
 	bool result = false;
 	if (running) {
 		std::shared_ptr<UITask> ctx = m_ui_task;
-		GUI::wxGetApp().mainframe->m_plater->CallAfter([task, ctx]() {
+		m_plater->CallAfter([task, ctx]() {
 			// Running on the UI thread, thus ctx->state does not need to be guarded with mutex against ::cancel_ui_task().
 			assert(ctx->state == UITask::Planned || ctx->state == UITask::Canceled);
 			if (ctx->state == UITask::Planned) {
@@ -943,10 +934,10 @@ void BackgroundSlicingProcess::export_gcode()
 	}
 
 	// BBS
-	auto evt = new wxCommandEvent(m_event_export_finished_id, GUI::wxGetApp().mainframe->m_plater->GetId());
+	auto evt = new wxCommandEvent(m_event_export_finished_id, m_plater->GetId());
 	wxString output_gcode_str = wxString::FromUTF8(export_path.c_str(), export_path.length());
 	evt->SetString(output_gcode_str);
-	wxQueueEvent(GUI::wxGetApp().mainframe->m_plater, evt);
+	wxQueueEvent(m_plater, evt);
 
 	// BBS: to be checked. Whether use export_path or output_path.
 	gcode_add_line_number(export_path, m_fff_print->full_print_config());

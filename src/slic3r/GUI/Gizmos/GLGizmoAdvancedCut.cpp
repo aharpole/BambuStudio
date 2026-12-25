@@ -730,7 +730,16 @@ bool GLGizmoAdvancedCut::on_is_activable() const
     if (object_idx < 0 || selection.is_wipe_tower())
         return false;
 
-    if (const ModelObject *mo = wxGetApp().plater()->model().objects[object_idx]; mo->is_cut() && mo->volumes.size() == 1) {
+    // Read the model through the canvas that owns this gizmo, not through whichever plater
+    // the application currently considers active.
+    Plater *plater = m_parent.plater();
+    if (plater == nullptr)
+        return false;
+    const ModelObjectPtrs &objects = plater->model().objects;
+    if (object_idx >= int(objects.size()))
+        return false;
+
+    if (const ModelObject *mo = objects[object_idx]; mo->is_cut() && mo->volumes.size() == 1) {
         const ModelVolume *volume = mo->volumes[0];
         if (volume->is_cut_connector() && volume->cut_info.connector_type == CutConnectorType::Dowel)
             return false;

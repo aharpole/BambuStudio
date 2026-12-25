@@ -64,6 +64,7 @@ namespace gcode {
 class AssemblyStepsUtils;
 class PartPlateList;
 class PartPlate;
+class Plater;
 class OpenGLManager;
 class GLToolbar;
 class GLToolbarItem;
@@ -667,6 +668,7 @@ private:
     Selection m_selection;
     const DynamicPrintConfig* m_config;
     Model* m_model;
+    Plater* m_plater{ nullptr };
     BackgroundSlicingProcess *m_process;
     bool m_requires_check_outside_state{ false };
 
@@ -839,7 +841,8 @@ public:
     GLModel m_unit_cube;
 
 public:
-    explicit GLCanvas3D(wxGLCanvas* canvas, Bed3D &bed);
+    // plater is required: nearly every member function dereferences it unguarded.
+    explicit GLCanvas3D(wxGLCanvas* canvas, Bed3D &bed, Plater* plater);
     ~GLCanvas3D();
 
     bool is_initialized() const { return m_initialized; }
@@ -928,6 +931,7 @@ public:
 
     const Model* get_model() const { return m_model; }
     Model&       get_ref_model() const { return *m_model; }
+    Plater* plater() const { return m_plater; }
 
     const Selection& get_selection() const;
     Selection& get_selection();
@@ -1122,6 +1126,7 @@ public:
 
     // render thumbnail using an off-screen framebuffer
     static void render_thumbnail_framebuffer(const std::shared_ptr<OpenGLManager>& p_ogl_manager, ThumbnailData& thumbnail_data, unsigned int w, unsigned int h, const ThumbnailsParams& thumbnail_params,
+        Plater* plater,
         PartPlateList& partplate_list, ModelObjectPtrs& model_objects, const GLVolumeCollection& volumes, std::vector<std::array<float, 4>>& extruder_colors,
                                              const std::shared_ptr<GLShaderProgram>& shader,
                                              Camera::EType                      camera_type,
@@ -1260,6 +1265,7 @@ public:
         BoundingBoxf m_bb;
         // BBS: add partplate logic
         int m_plate_idx = -1;
+        Plater* m_plater = nullptr;
         friend class GLCanvas3D;
 
     public:
@@ -1561,6 +1567,7 @@ private:
         bool                               rebuild_bvh,
         std::vector<bool>&                 include_candidate_volumes);
     static void _render_assembly_thumbnail_internal(ThumbnailData& thumbnail_data, const ThumbnailsParams& thumbnail_params, PartPlateList& partplate_list, ModelObjectPtrs& model_objects,
+        Plater* plater,
         const GLVolumeCollection& volumes, std::vector<std::array<float, 4>>& extruder_colors,
         const std::shared_ptr<GLShaderProgram>& shader,
         Camera::EType                      camera_type,

@@ -309,6 +309,9 @@ public:
     void        create_preset_tabs();
     //BBS: GUI refactor
     void        add_created_tab(Tab* panel, const std::string& bmp_name = "");
+    // Drop this frame's own tabs from an application wide tab list, leaving other frames' alone.
+    void        remove_owned_tabs(std::vector<Tab *> &tabs);
+    bool        owns_window(const wxWindow *window) const;
     bool        is_active_and_shown_tab(wxPanel* panel);
 
     // Register Win32 RawInput callbacks (3DConnexion) and removable media insert / remove callbacks.

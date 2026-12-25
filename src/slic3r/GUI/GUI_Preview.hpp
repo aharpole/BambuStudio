@@ -53,13 +53,14 @@ public:
 protected:
     wxGLCanvas* m_canvas_widget;
     GLCanvas3D* m_canvas;
+    Plater* m_plater { nullptr };
     std::shared_ptr<Camera> m_p_override_camera{ nullptr };
 };
 
 class View3D : public BaseView
 {
 public:
-    View3D(wxWindow* parent, Bed3D& bed, Model* model, DynamicPrintConfig* config, BackgroundSlicingProcess* process);
+    View3D(wxWindow* parent, Bed3D& bed, Model* model, DynamicPrintConfig* config, BackgroundSlicingProcess* process, Plater* plater);
     virtual ~View3D();
 
     void set_as_dirty();
@@ -138,7 +139,7 @@ public:
     };
 
     Preview(wxWindow* parent, Bed3D& bed, Model* model, DynamicPrintConfig* config, BackgroundSlicingProcess* process,
-        GCodeProcessorResult* gcode_result, std::function<void()> schedule_background_process = []() {});
+        GCodeProcessorResult* gcode_result, Plater* plater, std::function<void()> schedule_background_process = []() {});
     virtual ~Preview();
 
     //BBS: update gcode_result
@@ -192,7 +193,7 @@ private:
 class AssembleView : public BaseView
 {
 public:
-    AssembleView(wxWindow* parent, Bed3D& bed, Model* model, DynamicPrintConfig* config, BackgroundSlicingProcess* process);
+    AssembleView(wxWindow* parent, Bed3D& bed, Model* model, DynamicPrintConfig* config, BackgroundSlicingProcess* process, Plater* plater);
     ~AssembleView();
 
     void set_as_dirty();

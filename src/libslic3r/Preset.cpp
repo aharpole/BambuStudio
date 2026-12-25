@@ -3021,8 +3021,14 @@ Preset* PresetCollection::find_preset(const std::string &name, bool first_visibl
     Preset key(m_type, name, false);
     auto it = this->find_preset_internal(name);
     // Ensure that a temporary copy is returned if the preset found is currently selected.
-    return (it != m_presets.end() && it->name == key.name) ? &this->preset(it - m_presets.begin(), real) :
-        first_visible_if_not_found ? &this->first_visible() : nullptr;
+    if (it != m_presets.end() && it->name == key.name)
+        return &this->preset(it - m_presets.begin(), real);
+    // first_visible() indexes m_presets unconditionally (first_visible_idx() falls back to
+    // 0), so an empty collection would hand back a reference one past the end. There is no
+    // fallback to offer in that case - report "not found" and let the caller decide.
+    if (first_visible_if_not_found && ! m_presets.empty())
+        return &this->first_visible();
+    return nullptr;
 }
 
 // Return index of the first visible preset. Certainly at least the '- default -' preset shall be visible.

@@ -14,6 +14,8 @@
 #include <wx/filename.h>
 #include <wx/debug.h>
 
+#include <algorithm>
+
 #include <boost/algorithm/string/predicate.hpp>
 #include <boost/property_tree/ptree.hpp>
 #include <boost/nowide/convert.hpp>
@@ -1317,13 +1319,38 @@ void MainFrame::shutdown()
 
     // set to null tabs and a plater
     // to avoid any manipulations with them from App->wxEVT_IDLE after of the mainframe closing
-    wxGetApp().tabs_list.clear();
-    wxGetApp().model_tabs_list.clear();
+    // Drop only the tabs this frame owns: the lists are application wide, so clearing them
+    // outright would strip any other frame of its tabs and leave it with dangling
+    // TabPrintModel::m_parent_tab pointers.
+    remove_owned_tabs(wxGetApp().tabs_list);
+    remove_owned_tabs(wxGetApp().model_tabs_list);
+    if (owns_window(wxGetApp().plate_tab))
+        wxGetApp().plate_tab = nullptr;
     wxGetApp().shutdown();
     // BBS: why clear ?
     //wxGetApp().plater_ = nullptr;
 
     BOOST_LOG_TRIVIAL(info) << "exit";
+}
+
+// Does this frame (directly or indirectly) own the given window? Walks the full parent
+// chain rather than using wxGetTopLevelParent(): the filament and printer tabs live inside
+// ParamsDialog, which is itself a top level window parented to the plater.
+bool MainFrame::owns_window(const wxWindow *window) const
+{
+    for (const wxWindow *w = window; w != nullptr; w = w->GetParent())
+        if (w == this)
+            return true;
+    return false;
+}
+
+// Remove the tabs owned by this frame from an application wide tab list, leaving any other
+// frame's tabs in place.
+void MainFrame::remove_owned_tabs(std::vector<Tab *> &tabs)
+{
+    tabs.erase(std::remove_if(tabs.begin(), tabs.end(),
+                              [this](Tab *tab) { return tab == nullptr || owns_window(tab); }),
+               tabs.end());
 }
 
 void MainFrame::update_filament_tab_ui()
@@ -1843,11 +1870,28 @@ void MainFrame::create_preset_tabs()
     //m_param_panel = new ParamsPanel(m_tabpanel, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBK_LEFT | wxTAB_TRAVERSAL);
     m_param_dialog = new ParamsDialog(m_plater);
 
-    add_created_tab(new TabPrint(m_param_panel), "cog");
-    add_created_tab(new TabPrintPlate(m_param_panel), "cog");
-    add_created_tab(new TabPrintObject(m_param_panel), "cog");
-    add_created_tab(new TabPrintPart(m_param_panel), "cog");
-    add_created_tab(new TabPrintLayer(m_param_panel), "cog");
+    // The model tabs layer their per-object overrides on top of a parent tab's config. Wire
+    // each one to the parent this frame just created, rather than letting them look it up
+    // through the application wide tabs_list / model_tabs_list, which hold every frame's
+    // tabs and get torn down with whichever frame closes first.
+    auto *tab_print = new TabPrint(m_param_panel);
+    add_created_tab(tab_print, "cog");
+
+    auto *tab_print_plate = new TabPrintPlate(m_param_panel);
+    tab_print_plate->set_parent_tab(tab_print);
+    add_created_tab(tab_print_plate, "cog");
+
+    auto *tab_print_object = new TabPrintObject(m_param_panel);
+    tab_print_object->set_parent_tab(tab_print);
+    add_created_tab(tab_print_object, "cog");
+
+    auto *tab_print_part = new TabPrintPart(m_param_panel);
+    tab_print_part->set_parent_tab(tab_print_object);
+    add_created_tab(tab_print_part, "cog");
+
+    auto *tab_print_layer = new TabPrintLayer(m_param_panel);
+    tab_print_layer->set_parent_tab(tab_print_object);
+    add_created_tab(tab_print_layer, "cog");
     add_created_tab(new TabFilament(m_param_dialog->panel()), "spool");
     /* BBS work around to avoid appearance bug */
     //add_created_tab(new TabSLAPrint(m_param_panel));

@@ -11286,6 +11286,9 @@ Plater::priv::priv(Plater *q, MainFrame *main_frame)
     , partplate_list(this->q, &model)
 {
     PERF_TRACE("startup.plater.priv");
+    // Give the slicing process its plater and preset bundle up front, so its
+    // background thread never has to consult application-wide state.
+    background_process.set_document(q, wxGetApp().preset_bundle);
     m_is_dark = wxGetApp().app_config->get_bool("dark_color_mode");
     m_aui_mgr.SetManagedWindow(q);
     m_aui_mgr.SetDockSizeConstraint(1, 1);
@@ -11364,12 +11367,12 @@ Plater::priv::priv(Plater *q, MainFrame *main_frame)
     {
         PERF_TRACE("startup.plater.views");
         auto *panel_3d = new wxPanel(q);
-        view3D         = new View3D(panel_3d, bed, &model, config, &background_process);
+        view3D         = new View3D(panel_3d, bed, &model, config, &background_process, q);
         partplate_list.set_bed3d(&bed);
         //BBS: use partplater's gcode
-        preview = new Preview(panel_3d, bed, &model, config, &background_process, partplate_list.get_current_slice_result(), [this]() { schedule_background_process(); });
+        preview = new Preview(panel_3d, bed, &model, config, &background_process, partplate_list.get_current_slice_result(), q, [this]() { schedule_background_process(); });
 
-        assemble_view = new AssembleView(panel_3d, bed, &model, config, &background_process);
+        assemble_view = new AssembleView(panel_3d, bed, &model, config, &background_process, q);
 
 #ifdef __APPLE__
     // BBS
@@ -17265,6 +17268,8 @@ void Plater::priv::on_select_preset(wxCommandEvent &evt)
                 if (preset == nullptr) {
                     MessageDialog dlg(this->sidebar, _L(""), _L(""));
                     dlg.ShowModal();
+                    combo->update();
+                    return;
                 }
                 preset->is_visible = true; // force visible
                 preset_name = preset->name;
@@ -24527,6 +24532,10 @@ void Plater::priv::record_start_print_preset(std::string action) {
         auto filament_presets = wxGetApp().preset_bundle->filament_presets;
         for (int i = 0; i < filament_presets.size(); ++i) {
             auto filament_preset = wxGetApp().preset_bundle->filaments.find_preset(filament_presets[i]);
+            // find_preset() returns null for a name that is no longer installed; a stale
+            // entry in filament_presets must not take down the telemetry path.
+            if (filament_preset == nullptr)
+                continue;
             if (filament_preset->is_system) {
                 j["filament_preset_" + std::to_string(i)] = filament_preset->name;
             }
@@ -24655,8 +24664,13 @@ void Sidebar::set_btn_label(const ActionButtonType btn_type, const wxString& lab
 
 Plater::Plater(wxWindow *parent, MainFrame *main_frame)
     : wxPanel(parent, wxID_ANY, wxDefaultPosition, wxGetApp().get_min_size())
-    , p(new priv(this, main_frame))
 {
+    // p is deliberately left out of the member initializer list so that it is default
+    // constructed (null) before priv runs. priv's constructor creates the 3D, preview and
+    // assembly views and hands each of them this Plater; anything they call back into
+    // during construction would otherwise read p as indeterminate memory rather than null.
+    // Plater::is_initialized() lets those call sites tell the difference.
+    p.reset(new priv(this, main_frame));
     // Initialization performed in the private c-tor
     enable_wireframe(true);
 }
@@ -29306,6 +29320,10 @@ void Plater::record_slice_preset(std::string action)
         auto filament_presets = wxGetApp().preset_bundle->filament_presets;
         for (int i = 0; i < filament_presets.size(); ++i) {
             auto filament_preset = wxGetApp().preset_bundle->filaments.find_preset(filament_presets[i]);
+            // find_preset() returns null for a name that is no longer installed; a stale
+            // entry in filament_presets must not take down the telemetry path.
+            if (filament_preset == nullptr)
+                continue;
             if (filament_preset->is_system) {
                 j["filament_preset_" + std::to_string(i+1)] = filament_preset->name;
             }

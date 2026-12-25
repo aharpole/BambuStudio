@@ -8207,7 +8207,7 @@ int CLI::run(int argc, char **argv)
                                             ThumbnailData& thumbnail_data = thumbnails.back();
                                             Slic3r::GUI::GLCanvas3D::render_thumbnail_framebuffer(p_opengl_mgr, thumbnail_data,
                                                 isize.x(), isize.y(), cli_params,
-                                                partplate_list, model.objects, glvolume_collection, colors_out, shader, Slic3r::GUI::Camera::EType::Ortho);
+                                                nullptr, partplate_list, model.objects, glvolume_collection, colors_out, shader, Slic3r::GUI::Camera::EType::Ortho);
                                             if (!thumbnails.back().is_valid())
                                                 thumbnails.pop_back();
                                         }
@@ -8869,7 +8869,7 @@ int CLI::run(int argc, char **argv)
                                     BOOST_LOG_TRIVIAL(info) << boost::format("plate %1%'s thumbnail, need to regenerate")%(i+1);
                                     Slic3r::GUI::GLCanvas3D::render_thumbnail_framebuffer(p_opengl_mgr, *thumbnail_data,
                                         thumbnail_width, thumbnail_height, thumbnail_params,
-                                        partplate_list, model.objects, glvolume_collection, colors_out, shader, Slic3r::GUI::Camera::EType::Ortho,
+                                        nullptr, partplate_list, model.objects, glvolume_collection, colors_out, shader, Slic3r::GUI::Camera::EType::Ortho,
                                         Slic3r::GUI::Camera::ViewAngleType::Iso_3);
                                     BOOST_LOG_TRIVIAL(info) << boost::format("plate %1%'s thumbnail,finished rendering")%(i+1);
                                 }
@@ -8904,7 +8904,7 @@ int CLI::run(int argc, char **argv)
                                     BOOST_LOG_TRIVIAL(info) << boost::format("plate %1%'s no_light_thumbnail_file missed, need to regenerate")%(i+1);
                                     Slic3r::GUI::GLCanvas3D::render_thumbnail_framebuffer(p_opengl_mgr, *no_light_thumbnail,
                                         thumbnail_width, thumbnail_height, thumbnail_params,
-                                        partplate_list, model.objects, glvolume_collection, colors_out, shader,
+                                        nullptr, partplate_list, model.objects, glvolume_collection, colors_out, shader,
                                         Slic3r::GUI::Camera::EType::Ortho, Slic3r::GUI::Camera::ViewAngleType::Iso_3,
                                         false, true);
                                     plate_data->no_light_thumbnail_file = "valid_no_light";
@@ -8974,12 +8974,12 @@ int CLI::run(int argc, char **argv)
                                         BOOST_LOG_TRIVIAL(info) << boost::format("framebuffer_type: %1%") % Slic3r::GUI::OpenGLManager::framebuffer_type_to_string(fb_type).c_str();
                                         Slic3r::GUI::GLCanvas3D::render_thumbnail_framebuffer(p_opengl_mgr, *top_thumbnail,
                                             thumbnail_width, thumbnail_height, thumbnail_params,
-                                            partplate_list, model.objects, glvolume_collection, colors_out, shader,
+                                            nullptr, partplate_list, model.objects, glvolume_collection, colors_out, shader,
                                             Slic3r::GUI::Camera::EType::Ortho, Slic3r::GUI::Camera::ViewAngleType::Top_Plate,
                                             false);
                                         Slic3r::GUI::GLCanvas3D::render_thumbnail_framebuffer(p_opengl_mgr, *picking_thumbnail,
                                             thumbnail_width, thumbnail_height, thumbnail_params,
-                                            partplate_list, model.objects, glvolume_collection, colors_out, shader,
+                                            nullptr, partplate_list, model.objects, glvolume_collection, colors_out, shader,
                                             Slic3r::GUI::Camera::EType::Ortho,
                                             Slic3r::GUI::Camera::ViewAngleType::Top_Plate, true, true);
                                         plate_data->top_file = "valid_top";
@@ -9295,7 +9295,7 @@ int CLI::run(int argc, char **argv)
                     BOOST_LOG_TRIVIAL(info) << boost::format("plate %1%'s png, need to generate") % (i + 1);
                     Slic3r::GUI::GLCanvas3D::render_thumbnail_framebuffer(p_opengl_mgr, *thumbnail_data,
                         thumbnail_width, thumbnail_height, thumbnail_params,
-                        partplate_list, model.objects, glvolume_collection, colors_out, shader, Slic3r::GUI::Camera::EType::Ortho, camera_view);
+                        nullptr, partplate_list, model.objects, glvolume_collection, colors_out, shader, Slic3r::GUI::Camera::EType::Ortho, camera_view);
                     BOOST_LOG_TRIVIAL(info) << boost::format("plate %1%'s png,finished rendering") % (i + 1);
 
                     std::string pnf_file = "plate_" + std::to_string(i + 1) + "_" + std::to_string((int)camera_view)+".png";

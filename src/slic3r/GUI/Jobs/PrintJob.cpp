@@ -870,26 +870,30 @@ void PrintJob::process()
             return;
         }
         // wait for printer mqtt ready the same job id
-
-        // process() runs on the worker thread; the record reads UI-owned state.
-        wxGetApp().CallAfter([] {
-            if (Plater *plater = wxGetApp().plater())
-                plater->record_slice_preset("print");
-        });
-
         BOOST_LOG_TRIVIAL(error) << "print_job: send ok.";
-        wxCommandEvent* evt = new wxCommandEvent(m_print_job_completed_id);
-        if (!m_completed_evt_data.empty())
-            evt->SetString(m_completed_evt_data);
-        else
-            evt->SetString(m_dev_id);
-        if (m_print_job_completed_id == wxGetApp().plater()->get_send_calibration_finished_event()) {
-            int sel = wxGetApp().mainframe->get_calibration_curr_tab();
-            if (sel >= 0) {
-                evt->SetInt(sel);
+
+        // Still on the worker thread here. record_slice_preset() walks the preset bundle
+        // and the background process' print config, and get_calibration_curr_tab() reads a
+        // wxNotebook selection - touching windows off the main thread traps on macOS, and
+        // the preset reads race the UI. Hand the whole tail over the same way
+        // update_status() does; the completion event is posted from there so the
+        // calibration tab index is read in the same main-thread pass.
+        Plater *       plater       = m_plater;
+        const int      completed_id = m_print_job_completed_id;
+        const wxString evt_data     = m_completed_evt_data.empty() ? wxString::FromUTF8(m_dev_id.c_str()) : m_completed_evt_data;
+        CallAfter([plater, completed_id, evt_data]() {
+            plater->record_slice_preset("print");
+
+            wxCommandEvent *evt = new wxCommandEvent(completed_id);
+            evt->SetString(evt_data);
+            if (completed_id == plater->get_send_calibration_finished_event()) {
+                const int sel = wxGetApp().mainframe ? wxGetApp().mainframe->get_calibration_curr_tab() : -1;
+                if (sel >= 0) {
+                    evt->SetInt(sel);
+                }
             }
-        }
-        wxQueueEvent(m_plater, evt);
+            wxQueueEvent(plater, evt);
+        });
         m_job_finished = true;
     }
 }

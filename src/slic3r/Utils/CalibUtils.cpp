@@ -2369,7 +2369,7 @@ bool CalibUtils::process_and_store_3mf(Model *model, const DynamicPrintConfig &f
             p_ogl_manager->bind_shader(shader);
             Slic3r::GUI::GLCanvas3D::render_thumbnail_framebuffer(p_ogl_manager, *thumbnail_data,
                 thumbnail_width, thumbnail_height, thumbnail_params,
-                partplate_list, model->objects, glvolume_collection, colors_out, shader, Slic3r::GUI::Camera::EType::Ortho);
+                nullptr, partplate_list, model->objects, glvolume_collection, colors_out, shader, Slic3r::GUI::Camera::EType::Ortho);
             p_ogl_manager->unbind_shader();
             p_ogl_manager->unbind_vao();
         }

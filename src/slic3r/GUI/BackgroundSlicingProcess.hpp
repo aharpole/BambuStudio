@@ -24,6 +24,8 @@ namespace Slic3r {
 class DynamicPrintConfig;
 class Model;
 class SLAPrint;
+class PresetBundle;
+namespace GUI { class Plater; }
 
 class HelioCompletionEvent : public wxEvent
 {
@@ -109,9 +111,19 @@ enum BackgroundSlicingProcessStep {
 class BackgroundSlicingProcess
 {
 public:
-	BackgroundSlicingProcess();
+	BackgroundSlicingProcess() = default;
 	// Stop the background processing and finalize the bacgkround processing thread, remove temp files.
 	~BackgroundSlicingProcess();
+
+	// The plater this process slices for, and the preset bundle it slices with.
+	// Both are owned by the plater's window; the slicing thread posts its progress
+	// and completion events to that plater rather than looking up whichever one the
+	// application currently considers active.
+	void set_document(GUI::Plater *plater, PresetBundle *preset_bundle)
+	{
+		m_plater        = plater;
+		m_preset_bundle = preset_bundle;
+	}
 
 	void set_fff_print(Print *print) { m_fff_print = print; }
     void set_sla_print(SLAPrint *print) { m_sla_print = print; m_sla_print->set_printer(&m_sla_archive); }
@@ -224,6 +236,9 @@ public:
     friend class GUI::Plater;
 
 private:
+	GUI::Plater  *m_plater { nullptr };
+	PresetBundle *m_preset_bundle { nullptr };
+
 	void 	thread_proc();
 	// Calls thread_proc(), catches all C++ exceptions and shows them using wxApp::OnUnhandledException().
 	void 	thread_proc_safe() throw();

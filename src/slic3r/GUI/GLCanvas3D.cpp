@@ -1576,7 +1576,7 @@ PrinterTechnology GLCanvas3D::current_printer_technology() const {
     return m_process->current_printer_technology();
 }
 
-GLCanvas3D::GLCanvas3D(wxGLCanvas* canvas, Bed3D &bed)
+GLCanvas3D::GLCanvas3D(wxGLCanvas* canvas, Bed3D &bed, Plater* plater)
     : m_canvas(canvas)
     , m_context(nullptr)
     , m_bed(bed)
@@ -1614,6 +1614,7 @@ GLCanvas3D::GLCanvas3D(wxGLCanvas* canvas, Bed3D &bed)
     , m_slope(m_volumes)
     , m_sequential_print_clearance(*this)
 {
+    m_plater = plater;
     if (m_canvas != nullptr) {
         m_timer.SetOwner(m_canvas);
         m_render_timer.SetOwner(m_canvas);
@@ -3379,7 +3380,7 @@ void GLCanvas3D::render_thumbnail(ThumbnailData &         thumbnail_data,
                                   bool                    ban_light,
                                   const ExtraThumbData&   extra_thumb_data)
 {
-    ModelObjectPtrs &model_objects = GUI::wxGetApp().model().objects;
+    ModelObjectPtrs &model_objects = m_model->objects;
     std::vector<std::array<float, 4>> colors = wxGetApp().plater()->get_extruders_colors();
     render_thumbnail(thumbnail_data, colors, w, h, thumbnail_params, model_objects, m_volumes, camera_type, camera_view_angle_type, for_picking, ban_light, extra_thumb_data);
 }
@@ -3406,7 +3407,7 @@ void GLCanvas3D::render_thumbnail(ThumbnailData &                    thumbnail_d
     p_ogl_manager->bind_vao();
     p_ogl_manager->bind_shader(shader);
 
-    render_thumbnail_framebuffer(p_ogl_manager, thumbnail_data, w, h, thumbnail_params, wxGetApp().plater()->get_partplate_list(), model_objects, volumes, extruder_colors,
+    render_thumbnail_framebuffer(p_ogl_manager, thumbnail_data, w, h, thumbnail_params, m_plater, m_plater->get_partplate_list(), model_objects, volumes, extruder_colors,
                                  shader, camera_type, camera_view_angle_type, for_picking, ban_light, extra_thumb_data);
 
 
@@ -7084,6 +7085,7 @@ void GLCanvas3D::update_ui_from_settings()
 GLCanvas3D::WipeTowerInfo GLCanvas3D::get_wipe_tower_info(int plate_idx) const
 {
     WipeTowerInfo wti;
+    wti.m_plater = m_plater;
 
     for (const GLVolume* vol : m_volumes.volumes) {
         if (vol->is_wipe_tower && vol->object_idx() - 1000 == plate_idx) {
@@ -7973,6 +7975,7 @@ void GLCanvas3D::render_thumbnail_framebuffer(const std::shared_ptr<OpenGLManage
                                               unsigned int                            w,
                                               unsigned int                            h,
                                               const ThumbnailsParams &                thumbnail_params,
+                                              Plater *                                plater,
                                               PartPlateList &                         partplate_list,
                                               ModelObjectPtrs &                       model_objects,
                                               const GLVolumeCollection &              volumes,
@@ -8034,7 +8037,7 @@ void GLCanvas3D::render_thumbnail_framebuffer(const std::shared_ptr<OpenGLManage
         _render_custom_thumbnail_internal(thumbnail_data, thumbnail_params, partplate_list, model_objects, volumes, extruder_colors, shader, camera_type, camera_view_angle_type,
                                           for_picking, ban_light, extra_thumb_data);
     } else if (extra_thumb_data.canvas_type == ECanvasType::CanvasAssembleView) {
-        _render_assembly_thumbnail_internal(thumbnail_data, thumbnail_params, partplate_list, model_objects, volumes, extruder_colors, shader, camera_type, camera_view_angle_type,
+        _render_assembly_thumbnail_internal(thumbnail_data, thumbnail_params, partplate_list, model_objects, plater, volumes, extruder_colors, shader, camera_type, camera_view_angle_type,
                                             for_picking, ban_light, extra_thumb_data);
     } else {
         _render_thumbnail_internal(thumbnail_data, thumbnail_params, partplate_list, model_objects, volumes, extruder_colors, shader, camera_type, camera_view_angle_type,
@@ -13451,7 +13454,7 @@ void GLCanvas3D::_filter_assembly_thumbnail_candidates_by_bvh(const std::vector<
 static long long s_last_bvh_filter_ms = 0;
 
 void GLCanvas3D::_render_assembly_thumbnail_internal(ThumbnailData& thumbnail_data, const ThumbnailsParams& thumbnail_params,
-    PartPlateList& partplate_list, ModelObjectPtrs& model_objects, const GLVolumeCollection& volumes, std::vector<std::array<float, 4>>& extruder_colors,
+    PartPlateList& partplate_list, ModelObjectPtrs& model_objects, Plater* plater, const GLVolumeCollection& volumes, std::vector<std::array<float, 4>>& extruder_colors,
     const std::shared_ptr<GLShaderProgram>& shader,
     Camera::EType                      camera_type,
     Camera::ViewAngleType              camera_view_angle_type,
@@ -13461,6 +13464,11 @@ void GLCanvas3D::_render_assembly_thumbnail_internal(ThumbnailData& thumbnail_da
 {
     bool is_assemble_view_thumbnail = extra_thumb_data.canvas_type == ECanvasType::CanvasAssembleView;
     if (!is_assemble_view_thumbnail) {
+        return;
+    }
+    // The CLI renders thumbnails without a Plater; assembly poses are read from it below.
+    if (plater == nullptr) {
+        BOOST_LOG_TRIVIAL(error) << "no plater, cannot render an assembly thumbnail";
         return;
     }
     const auto render_assembly_t0 = std::chrono::steady_clock::now();
@@ -13525,7 +13533,7 @@ void GLCanvas3D::_render_assembly_thumbnail_internal(ThumbnailData& thumbnail_da
             ModelObject *object{nullptr};
             ModelVolume *volume{nullptr};
         };
-        ModelObjectPtrs &prepare_objects = wxGetApp().plater()->model().objects;
+        ModelObjectPtrs &prepare_objects = plater->model().objects;
         const bool using_assemble_model = &model_objects != &prepare_objects && !model_objects.empty();
 
         std::unordered_map<size_t, AssemblyVolumeRef> target_by_volume_id;
@@ -13568,8 +13576,8 @@ void GLCanvas3D::_render_assembly_thumbnail_internal(ThumbnailData& thumbnail_da
                 }
             }
             if (needs_pos)
-                wxGetApp().plater()->model().set_assembly_pos(po);
-            wxGetApp().plater()->ensure_model_object_volume_assemble_initialized(po);
+                plater->model().set_assembly_pos(po);
+            plater->ensure_model_object_volume_assemble_initialized(po);
         }
 
         auto instance_for_volume = [](ModelObject *object, const GLVolume *vol) -> ModelInstance * {
@@ -13660,9 +13668,9 @@ void GLCanvas3D::_render_assembly_thumbnail_internal(ThumbnailData& thumbnail_da
                 // assemble_model afterwards). Passing an assemble object into prepare
                 // model::set_assembly_pos would walk the wrong object list.
                 if (using_assemble_model)
-                    wxGetApp().plater()->assemble_model().set_assembly_pos(ref.object);
+                    plater->assemble_model().set_assembly_pos(ref.object);
                 else if (ref.object != nullptr)
-                    wxGetApp().plater()->model().set_assembly_pos(ref.object);
+                    plater->model().set_assembly_pos(ref.object);
             }
             if (!ref.volume->is_assemble_initialized())
                 ref.volume->set_assemble_transformation(ref.volume->get_transformation());
@@ -14693,8 +14701,12 @@ const SLAPrint* GLCanvas3D::sla_print() const
 
 void GLCanvas3D::WipeTowerInfo::apply_wipe_tower() const
 {
-    if (m_plate_idx >= wxGetApp().plater()->get_partplate_list().get_plate_count()) {
-        BOOST_LOG_TRIVIAL(error) << "Invalid plate index: " << m_plate_idx << ">=" << wxGetApp().plater()->get_partplate_list().get_plate_count();
+    if (m_plater == nullptr)
+        return;
+    // m_plate_idx stays at -1 when get_wipe_tower_info() found no wipe tower volume, and
+    // get_plate() returns null for that, so check both ends of the range.
+    if (m_plate_idx < 0 || m_plate_idx >= m_plater->get_partplate_list().get_plate_count()) {
+        BOOST_LOG_TRIVIAL(error) << "Invalid plate index: " << m_plate_idx << ", plate count " << m_plater->get_partplate_list().get_plate_count();
         return;
     }
     // BBS: add partplate logic

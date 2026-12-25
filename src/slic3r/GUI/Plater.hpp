@@ -445,6 +445,11 @@ public:
 
     bool try_sync_preset_with_connected_printer(int &nozzle_diameter);
 
+    // False while Plater::priv is still being constructed. The 3D/preview/assembly views
+    // are created from inside that constructor and hold a Plater*, so anything they call
+    // back into during construction would run before p (and everything it owns) exists.
+    bool is_initialized() const { return p != nullptr; }
+
     Sidebar& sidebar();
     const Model& model() const;
     Model& model();

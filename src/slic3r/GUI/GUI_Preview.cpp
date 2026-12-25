@@ -68,9 +68,10 @@ const std::shared_ptr<Camera>& BaseView::get_override_camera() const
     return m_p_override_camera;
 }
 
-View3D::View3D(wxWindow* parent, Bed3D& bed, Model* model, DynamicPrintConfig* config, BackgroundSlicingProcess* process)
+View3D::View3D(wxWindow* parent, Bed3D& bed, Model* model, DynamicPrintConfig* config, BackgroundSlicingProcess* process, Plater* plater)
     : BaseView()
 {
+    m_plater = plater;
     init(parent, bed, model, config, process);
 }
 
@@ -94,7 +95,7 @@ bool View3D::init(wxWindow* parent, Bed3D& bed, Model* model, DynamicPrintConfig
     if (m_canvas_widget == nullptr)
         return false;
 
-    m_canvas = new GLCanvas3D(m_canvas_widget, bed);
+    m_canvas = new GLCanvas3D(m_canvas_widget, bed, m_plater);
     m_canvas->set_context(wxGetApp().init_glcontext(*m_canvas_widget));
 
     m_canvas->allow_multisample(OpenGLManager::can_multisample());
@@ -251,13 +252,14 @@ void View3D::render()
 
 Preview::Preview(
     wxWindow* parent, Bed3D& bed, Model* model, DynamicPrintConfig* config,
-    BackgroundSlicingProcess* process, GCodeProcessorResult* gcode_result, std::function<void()> schedule_background_process_func)
+    BackgroundSlicingProcess* process, GCodeProcessorResult* gcode_result, Plater* plater, std::function<void()> schedule_background_process_func)
     : BaseView()
     , m_config(config)
     , m_process(process)
     , m_gcode_result(gcode_result)
     , m_schedule_background_process(schedule_background_process_func)
 {
+    m_plater = plater;
     if (init(parent, bed, model))
         load_print();
 }
@@ -291,7 +293,7 @@ bool Preview::init(wxWindow* parent, Bed3D& bed, Model* model)
     if (m_canvas_widget == nullptr)
         return false;
 
-    m_canvas = new GLCanvas3D(m_canvas_widget, bed);
+    m_canvas = new GLCanvas3D(m_canvas_widget, bed, m_plater);
     m_canvas->set_context(wxGetApp().init_glcontext(*m_canvas_widget));
     m_canvas->allow_multisample(OpenGLManager::can_multisample());
     m_canvas->set_config(m_config);
@@ -514,7 +516,7 @@ void Preview::update_layers_slider_mode()
     // BBS
     if (wxGetApp().filaments_cnt() > 1) {
         //const ModelObjectPtrs& objects = wxGetApp().plater()->model().objects;
-        auto plate_extruders = wxGetApp().plater()->get_partplate_list().get_curr_plate()->get_extruders_without_support();
+        auto plate_extruders = m_plater->get_partplate_list().get_curr_plate()->get_extruders_without_support();
         for (auto extruder : plate_extruders) {
             if (extruder != plate_extruders[0])
                 can_change_color = false;
@@ -588,7 +590,7 @@ void Preview::update_layers_slider(const std::vector<double>& layers_z, bool kee
     // Detect and set manipulation mode for double slider
     update_layers_slider_mode();
 
-    Plater* plater = wxGetApp().plater();
+    Plater* plater = m_plater;
     //BBS: replace model custom gcode with current plate custom gcode
     CustomGCode::Info ticks_info_from_curr_plate;
     if (wxGetApp().is_editor())
@@ -617,7 +619,7 @@ void Preview::update_layers_slider(const std::vector<double>& layers_z, bool kee
     }
     m_layers_slider->SetSelectionSpan(idx_low, idx_high);
 
-    auto curr_plate = wxGetApp().plater()->get_partplate_list().get_curr_plate();
+    auto curr_plate = m_plater->get_partplate_list().get_curr_plate();
     auto curr_print_seq = curr_plate->get_real_print_seq();
     bool sequential_print = (curr_print_seq == PrintSequence::ByObject);
     m_layers_slider->SetDrawMode(sequential_print);
@@ -633,7 +635,7 @@ void Preview::update_layers_slider(const std::vector<double>& layers_z, bool kee
 
     // Suggest the auto color change, if model looks like sign
     if (m_layers_slider->IsNewPrint()) {
-        const Print &print = wxGetApp().plater()->fff_print();
+        const Print &print = m_plater->fff_print();
 
         // bool is_possible_auto_color_change = false;
         for (auto object : print.objects()) {
@@ -673,6 +675,12 @@ void Preview::load_print_as_fff(bool keep_z_range, bool only_gcode)
 {
     if (wxGetApp().mainframe == nullptr || wxGetApp().is_recreating_gui())
         // avoid processing while mainframe is being constructed
+        return;
+
+    // This runs from the Preview constructor, which Plater::priv's own constructor invokes -
+    // at that point the plater's internals do not exist yet and every m_plater-> call below
+    // would read through a half-built object.
+    if (m_plater == nullptr || !m_plater->is_initialized())
         return;
 
     //BBS: add m_loaded_print logic
@@ -727,19 +735,19 @@ void Preview::load_print_as_fff(bool keep_z_range, bool only_gcode)
     std::vector<CustomGCode::Item> color_print_values = {};
     // set color print values, if it si selected "ColorPrint" view type
     if (gcode_view_type == gcode::EViewType::ColorPrint) {
-        colors = wxGetApp().plater()->get_colors_for_color_print(m_gcode_result);
+        colors = m_plater->get_colors_for_color_print(m_gcode_result);
 
         if (!gcode_preview_data_valid) {
             if (wxGetApp().is_editor())
                 //BBS
-                color_print_values = wxGetApp().plater()->model().get_curr_plate_custom_gcodes().gcodes;
+                color_print_values = m_plater->model().get_curr_plate_custom_gcodes().gcodes;
             else
                 color_print_values = m_canvas->get_custom_gcode_per_print_z();
             colors.push_back("#808080"); // gray color for pause print or custom G-code
         }
     }
     else if (gcode_preview_data_valid || gcode_view_type == gcode::EViewType::Tool) {
-        colors = wxGetApp().plater()->get_extruder_colors_from_plater_config(m_gcode_result);
+        colors = m_plater->get_extruder_colors_from_plater_config(m_gcode_result);
         color_print_values.clear();
     }
 
@@ -747,7 +755,7 @@ void Preview::load_print_as_fff(bool keep_z_range, bool only_gcode)
 
     if (IsShown()) {
         m_canvas->set_selected_extruder(0);
-        bool is_slice_result_valid = wxGetApp().plater()->get_partplate_list().get_curr_plate()->is_slice_result_valid();
+        bool is_slice_result_valid = m_plater->get_partplate_list().get_curr_plate()->is_slice_result_valid();
         if (gcode_preview_data_valid && (is_slice_result_valid || only_gcode)) {
             // Load the real G-code preview.
             //BBS: add more log
@@ -780,7 +788,7 @@ void Preview::load_print_as_fff(bool keep_z_range, bool only_gcode)
                 m_canvas->get_gcode_extruders_count();
             std::vector<CustomGCode::Item> gcodes = wxGetApp().is_editor() ?
                 //BBS
-                wxGetApp().plater()->model().get_curr_plate_custom_gcodes().gcodes :
+                m_plater->model().get_curr_plate_custom_gcodes().gcodes :
                 m_canvas->get_custom_gcode_per_print_z();
             const wxString choice = !gcodes.empty() ?
                 _L("Multicolor Print") :
@@ -797,9 +805,10 @@ void Preview::load_print_as_fff(bool keep_z_range, bool only_gcode)
     }
 }
 
-AssembleView::AssembleView(wxWindow* parent, Bed3D& bed, Model* model, DynamicPrintConfig* config, BackgroundSlicingProcess* process)
+AssembleView::AssembleView(wxWindow* parent, Bed3D& bed, Model* model, DynamicPrintConfig* config, BackgroundSlicingProcess* process, Plater* plater)
     : BaseView()
 {
+    m_plater = plater;
     init(parent, bed, model, config, process);
     m_p_override_camera = std::make_shared<Camera>();
     m_p_override_camera->enable_update_config_on_type_change(false);
@@ -826,7 +835,7 @@ bool AssembleView::init(wxWindow* parent, Bed3D& bed, Model* model, DynamicPrint
     if (m_canvas_widget == nullptr)
         return false;
 
-    m_canvas = new GLCanvas3D(m_canvas_widget, bed);
+    m_canvas = new GLCanvas3D(m_canvas_widget, bed, m_plater);
     m_canvas->set_context(wxGetApp().init_glcontext(*m_canvas_widget));
 
     m_canvas->allow_multisample(OpenGLManager::can_multisample());

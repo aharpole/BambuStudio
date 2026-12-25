@@ -465,7 +465,7 @@ static int get_root_idx(ObjectDataViewModelNode *parent_node, const ItemType roo
     return -1;
 }
 
-ObjectDataViewModel::ObjectDataViewModel()
+ObjectDataViewModel::ObjectDataViewModel(Plater* plater) : m_plater(plater)
 {
     m_bitmap_cache = new Slic3r::GUI::BitmapCache;
 
@@ -493,7 +493,7 @@ ObjectDataViewModel::~ObjectDataViewModel()
 
 void ObjectDataViewModel::Init()
 {
-    PartPlateList& list = wxGetApp().plater()->get_partplate_list();
+    PartPlateList& list = m_plater->get_partplate_list();
 
     if (list.get_plate_count() > 0)
         AddPlate(list.get_plate(0));
@@ -2549,5 +2549,4 @@ void ObjectDataViewModel::UpdateCutObjectIcon(const wxDataViewItem &item, bool h
 
 } // namespace GUI
 } // namespace Slic3r
-
 

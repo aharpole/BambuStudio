@@ -176,6 +176,12 @@ Tab::Tab(ParamsPanel* parent, const wxString& title, Preset::Type type) :
     m_parent(parent), m_title(title), m_type(type)
 {
     Create(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBK_LEFT | wxTAB_TRAVERSAL/*, name*/);
+    // Ask the hosting panel which document window owns it: tabs parented to the
+    // ParamsDialog panel live in a top level window that is not the MainFrame, so
+    // wxGetTopLevelParent() alone would report no owner for them.
+    m_main_frame = m_parent != nullptr ? m_parent->main_frame() : nullptr;
+    if (m_main_frame == nullptr)
+        m_main_frame = dynamic_cast<MainFrame *>(wxGetTopLevelParent(this));
     this->SetFont(Slic3r::GUI::wxGetApp().normal_font());
 
     wxGetApp().UpdateDarkUI(this);
@@ -193,7 +199,10 @@ Tab::Tab(ParamsPanel* parent, const wxString& title, Preset::Type type) :
     //m_compatible_prints.dialog_title 	= _L("Compatible print profiles");
     //m_compatible_prints.dialog_label 	= _L("Select the print profiles this profile is compatible with.");
 
-    wxGetApp().tabs_list.push_back(this);
+    if (m_main_frame != nullptr)
+        m_main_frame->register_tab(this);
+    else
+        wxGetApp().tabs_list.push_back(this);
 
     m_em_unit = em_unit(m_parent); //wxGetApp().em_unit();
 
@@ -233,7 +242,9 @@ void Tab::create_preset_tab()
 #endif //__WINDOWS__*/
     auto panel = this;
 
-    m_preset_bundle = wxGetApp().preset_bundle;
+    m_preset_bundle = m_main_frame != nullptr && m_main_frame->document_preset_bundle() != nullptr
+        ? m_main_frame->document_preset_bundle()
+        : wxGetApp().preset_bundle;
 
     // Vertical sizer to hold the choice menu and the rest of the page.
 /*#ifdef __WXOSX__
@@ -3785,8 +3796,9 @@ void TabPrintModel::update_model_config()
     if (m_parent_tab == nullptr)
         return;
     m_config->apply(*m_parent_tab->m_config);
-    if (m_type != Preset::TYPE_PLATE && wxGetApp().plate_tab != nullptr) {
-        m_config->apply_only(*wxGetApp().plate_tab->get_config(), plate_keys);
+    if (m_type != Preset::TYPE_PLATE) {
+        if (Tab *plate_tab = wxGetApp().get_plate_tab())
+            m_config->apply_only(*plate_tab->get_config(), plate_keys);
     }
     m_null_keys.clear();
     if (!m_object_configs.empty()) {
@@ -7141,6 +7153,7 @@ void Tab::sync_with_edited_preset()
 bool Tab::select_preset(
     std::string preset_name, bool delete_current /*=false*/, const std::string &last_selected_ph_printer_name /* =""*/, bool force_select, bool force_no_transfer)
 {
+    DocumentWindowScope document_scope(m_main_frame);
     auto app_config = wxGetApp().app_config;
     bool auto_transfer = app_config->get("auto_transfer_when_switch_preset") == "true";
     ForceOption option = auto_transfer ? ForceOption::fopTransfer : ForceOption::fopNone;

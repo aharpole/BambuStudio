@@ -61,6 +61,7 @@ namespace GUI {
 
 class TabPresetComboBox;
 class OG_CustomCtrl;
+class MainFrame;
 //extern std::set<std::string> filament_options_with_variant;
 
 // Single Tab page containing a{ vsizer } of{ optgroups }
@@ -138,7 +139,8 @@ class Tab: public wxPanel
 {
 	//BBS: GUI refactor
 protected:
-	ParamsPanel*		m_parent;
+    ParamsPanel*		m_parent;
+    MainFrame*		m_main_frame { nullptr };
 /*#ifdef __WXOSX__
 	wxPanel*			m_tmp_panel;
 	int					m_size_move = -1;
@@ -339,6 +341,7 @@ public:
 	wxString	title()	 const { return m_title; }
 	std::string	name()	 const { return m_presets->name(); }
     Preset::Type type()  const { return m_type; }
+    void        set_main_frame(MainFrame *main_frame) { m_main_frame = main_frame; }
     // The tab is already constructed.
     bool 		completed() const { return m_completed; }
 	virtual bool supports_printer_technology(const PrinterTechnology tech) const = 0;

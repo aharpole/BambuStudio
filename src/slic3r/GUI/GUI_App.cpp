@@ -1402,9 +1402,19 @@ void GUI_App::post_init()
                 for (auto & file : this->init_params->input_files) {
                     input_files.push_back(wxString::FromUTF8(file));
                 }
+                // The first file goes into this window, every other one gets its own.
+                wxArrayString first_file;
+                first_file.push_back(input_files.front());
                 // Untitled still covers stl/step/obj; a 3mf gets its real name from load_project().
                 this->plater()->set_project_filename(_L("Untitled"));
-                this->plater()->open_files_from_desktop(input_files);
+                this->plater()->open_files_from_desktop(first_file);
+                if (input_files.size() > 1) {
+                    // Later, because opening a window makes it the active one and the rest
+                    // of this function is about the first.
+                    wxArrayString more_files(input_files);
+                    more_files.RemoveAt(0);
+                    CallAfter([this, more_files]() { open_files_in_document_windows(more_files); });
+                }
                 try {
                     if (!input_files.empty()) {
                         std::string file_path = input_files.front().ToStdString();
@@ -1700,6 +1710,214 @@ void GUI_App::shutdown()
     if (m_home_gl_timer.IsRunning())
         m_home_gl_timer.Stop();
     BOOST_LOG_TRIVIAL(info) << "exit";
+}
+
+// Restores the previous flag on destruction, including when MainFrame
+// construction throws. release() drops the suspend before Show().
+class PlaterConfigChangeSuspend {
+public:
+    explicit PlaterConfigChangeSuspend(GUI_App& app)
+        : m_app(app)
+        , m_prev(app.m_plater_on_config_change_suspended)
+    {
+        m_app.m_plater_on_config_change_suspended = true;
+    }
+    ~PlaterConfigChangeSuspend() { release(); }
+    void release()
+    {
+        if (!m_active)
+            return;
+        m_app.m_plater_on_config_change_suspended = m_prev;
+        m_active = false;
+    }
+    PlaterConfigChangeSuspend(const PlaterConfigChangeSuspend&) = delete;
+    PlaterConfigChangeSuspend& operator=(const PlaterConfigChangeSuspend&) = delete;
+private:
+    GUI_App& m_app;
+    bool     m_prev;
+    bool     m_active{ true };
+};
+
+void GUI_App::register_document_window(MainFrame *document_window)
+{
+    m_document_windows.add(document_window);
+}
+
+void GUI_App::point_at_document_window(MainFrame *document_window)
+{
+    mainframe = document_window;
+    plater_ = document_window->plater();
+    if (document_window->document_preset_bundle() != nullptr)
+        preset_bundle = document_window->document_preset_bundle();
+
+    tabs_list = document_window->tabs();
+    model_tabs_list = document_window->model_tabs();
+    plate_tab = document_window->plate_tab();
+}
+
+DocumentWindowScope::DocumentWindowScope(MainFrame *document_window)
+{
+    GUI_App &app = wxGetApp();
+    // A window that is still being built, or already closed, is not registered.
+    if (document_window == nullptr || document_window == app.mainframe || !app.is_document_window(document_window))
+        return;
+    m_previous   = app.mainframe;
+    m_active     = app.active_document_window();
+    m_redirected = true;
+    app.point_at_document_window(document_window);
+}
+
+DocumentWindowScope::~DocumentWindowScope()
+{
+    if (!m_redirected)
+        return;
+    GUI_App &app = wxGetApp();
+    if (MainFrame *target = app.document_window_after_scope(m_previous, m_active))
+        app.point_at_document_window(target);
+}
+
+void GUI_App::activate_document_window(MainFrame *document_window)
+{
+    if (document_window == nullptr)
+        return;
+
+    m_document_windows.activate(document_window);
+    point_at_document_window(document_window);
+    if (is_editor())
+        SetTopWindow(document_window);
+
+    // The backup worker and the "unsaved changes" flags next to it exist once per
+    // application. Compare against the window they were last handed to, not against the
+    // registry: closing a window promotes its successor there before we get here.
+    if (m_backup_window != document_window) {
+        if (m_backup_window != nullptr)
+            m_backup_window->store_unsaved_flags();
+        m_backup_window = document_window;
+        document_window->restore_unsaved_flags();
+        document_window->arm_backup();
+        if (plater_ != nullptr)
+            m_other_instance_message_handler->retarget(plater_);
+    }
+}
+
+// The upload queue holds a raw pointer to a PrintHostQueueDialog, which is owned by
+// (and destroyed with) a document window. Move it onto a window that will outlive
+// the one going away; queued jobs are lost either way, since their progress dialog
+// is about to be destroyed.
+void GUI_App::rehome_printhost_job_queue(MainFrame *departing_window)
+{
+    if (m_printhost_job_queue_owner != departing_window)
+        return;
+
+    MainFrame *host = m_document_windows.active();
+    if (host == departing_window)
+        host = nullptr;
+    if (host == nullptr) {
+        m_printhost_job_queue.reset();
+        m_printhost_job_queue_owner = nullptr;
+        return;
+    }
+
+    // Stop the old queue first: its upload thread posts to the departing window's dialog.
+    m_printhost_job_queue.reset();
+    m_printhost_job_queue.reset(new PrintHostJobQueue([host]() { return host->printhost_queue_dlg(); }));
+    m_printhost_job_queue_owner = host;
+}
+
+MainFrame *GUI_App::create_document_window(const wxArrayString &files)
+{
+    std::unique_ptr<PresetBundle> document_preset_bundle;
+    if (m_preset_catalog != nullptr)
+        document_preset_bundle = std::make_unique<PresetBundle>(*m_preset_catalog);
+
+    // Plater construction still reads the application preset pointer, so point it at
+    // the document bundle first.
+    if (document_preset_bundle != nullptr)
+        preset_bundle = document_preset_bundle.get();
+    // Same order as on_init_inner(): build the frame and load its presets with config
+    // changes held back, then apply them once before it is shown.
+    PlaterConfigChangeSuspend suspend_plater_config(*this);
+    // Building a window can raise the unsaved flags. They belong to the new window, so file
+    // the previous one's away before that happens.
+    if (m_backup_window != nullptr) {
+        m_backup_window->store_unsaved_flags();
+        m_backup_window = nullptr;
+    }
+    MainFrame *document_window = new MainFrame(std::move(document_preset_bundle));
+    activate_document_window(document_window);
+    document_window->select_tab(size_t(MainFrame::tp3DEditor));
+    document_window->plater()->sidebar().obj_list()->init();
+    document_window->plater()->sidebar().update_searcher();
+    document_window->plater()->init_notification_manager();
+    load_current_presets();
+    suspend_plater_config.release();
+    finish_suspended_plater_config(true);
+    document_window->plater()->set_project_filename(_L("Untitled"));
+    document_window->plater()->reset_project_dirty_initial_presets();
+    document_window->plater()->update_project_dirty_from_presets();
+    document_window->plater()->get_partplate_list().set_filament_count(preset_bundle->filament_presets.size());
+    document_window->Show(true);
+    document_window->plater()->sidebar().obj_list()->set_min_height();
+    update_mode();
+
+    // reload_scene() does nothing until the canvas is initialized, so a file loaded before the
+    // first paint would stay invisible. load_gl_resources() does this for the first window.
+    GLCanvas3D *canvas = document_window->plater()->canvas3D();
+    if (canvas->make_current_for_postinit() && init_opengl())
+        canvas->init();
+
+    if (!files.empty())
+        document_window->plater()->open_files_from_desktop(files);
+    return document_window;
+}
+
+void GUI_App::close_document_window(MainFrame *document_window)
+{
+    if (m_backup_window == document_window)
+        m_backup_window = nullptr;
+    if (!m_document_windows.close(document_window))
+        // Either not registered at all, or some other window was already active:
+        // in both cases nothing application-wide points at the closing window.
+        return;
+
+    if (MainFrame *successor = m_document_windows.active())
+        activate_document_window(successor);
+    else {
+        mainframe = nullptr;
+        plater_ = nullptr;
+        preset_bundle = m_preset_catalog;
+        tabs_list.clear();
+        model_tabs_list.clear();
+        plate_tab = nullptr;
+    }
+    rehome_printhost_job_queue(document_window);
+}
+
+void GUI_App::forget_document_window(MainFrame *document_window)
+{
+    if (m_backup_window == document_window)
+        m_backup_window = nullptr;
+    const bool was_active = m_document_windows.forget(document_window);
+
+    // Never leave the application-wide pointers aimed at a window that is going away.
+    if (was_active || mainframe == document_window) {
+        mainframe = nullptr;
+        plater_   = nullptr;
+        preset_bundle = m_preset_catalog;
+        tabs_list.clear();
+        model_tabs_list.clear();
+        plate_tab = nullptr;
+    }
+    rehome_printhost_job_queue(document_window);
+}
+
+void GUI_App::open_files_in_document_windows(const wxArrayString &files)
+{
+    for (const wxString &file : files) {
+        wxArrayString document_files;
+        document_files.push_back(file);
+        create_document_window(document_files);
+    }
 }
 
 
@@ -2578,9 +2796,11 @@ GUI_App::~GUI_App()
         delete app_config;
     }
 
-    if (preset_bundle != nullptr) {
+    if (m_preset_catalog != nullptr) {
         BOOST_LOG_TRIVIAL(info) << boost::format("destroy preset_bundle");
-        delete preset_bundle;
+        delete m_preset_catalog;
+        m_preset_catalog = nullptr;
+        preset_bundle = nullptr;
     }
 
     if (preset_updater != nullptr) {
@@ -3315,32 +3535,6 @@ std::string get_system_info()
     return out.str();
 }
 
-// Restores the previous flag on destruction, including when MainFrame
-// construction throws. release() drops the suspend before Show().
-class PlaterConfigChangeSuspend {
-public:
-    explicit PlaterConfigChangeSuspend(GUI_App& app)
-        : m_app(app)
-        , m_prev(app.m_plater_on_config_change_suspended)
-    {
-        m_app.m_plater_on_config_change_suspended = true;
-    }
-    ~PlaterConfigChangeSuspend() { release(); }
-    void release()
-    {
-        if (!m_active)
-            return;
-        m_app.m_plater_on_config_change_suspended = m_prev;
-        m_active = false;
-    }
-    PlaterConfigChangeSuspend(const PlaterConfigChangeSuspend&) = delete;
-    PlaterConfigChangeSuspend& operator=(const PlaterConfigChangeSuspend&) = delete;
-private:
-    GUI_App& m_app;
-    bool     m_prev;
-    bool     m_active{ true };
-};
-
 void GUI_App::finish_suspended_plater_config(bool apply_full_config)
 {
     if (!plater_)
@@ -3640,6 +3834,7 @@ bool GUI_App::on_init_inner()
     {
         PERF_TRACE("startup.create_preset_bundle");
         preset_bundle = new PresetBundle();
+        m_preset_catalog = preset_bundle;
 
         // just checking for existence of Slic3r::data_dir is not enough : it may be an empty directory
         // supplied as argument to --datadir; in that case we should still run the wizard
@@ -3865,7 +4060,10 @@ bool GUI_App::on_init_inner()
     PlaterConfigChangeSuspend suspend_plater_config(*this);
     {
         PERF_TRACE("startup.create_mainframe");
-        mainframe = new MainFrame();
+        auto document_preset_bundle = std::make_unique<PresetBundle>(*m_preset_catalog);
+        preset_bundle = document_preset_bundle.get();
+        mainframe = new MainFrame(std::move(document_preset_bundle));
+        activate_document_window(mainframe);
     }
     // hide settings tabs after first Layout
     if (is_editor()) {
@@ -3886,6 +4084,7 @@ bool GUI_App::on_init_inner()
     MainFrame* queue_frame = mainframe;
     m_printhost_job_queue.reset(new PrintHostJobQueue(
         [queue_frame]() { return queue_frame->printhost_queue_dlg(); }));
+    m_printhost_job_queue_owner = queue_frame;
 
     if (is_gcode_viewer()) {
         mainframe->update_layout();
@@ -4684,12 +4883,16 @@ void GUI_App::recreate_GUI(const wxString &msg_name)
 
     update_http_extra_header();
 
-    mainframe->shutdown();
+    MainFrame *old_main_frame = mainframe;
+    old_main_frame->shutdown();
+    std::unique_ptr<PresetBundle> document_preset_bundle = old_main_frame->take_document_preset_bundle();
+    if (document_preset_bundle == nullptr)
+        document_preset_bundle = std::make_unique<PresetBundle>(*m_preset_catalog);
+    preset_bundle = document_preset_bundle.get();
     ProgressDialog dlg(msg_name, msg_name, 100, nullptr, wxPD_AUTO_HIDE);
     dlg.Pulse();
     dlg.Update(10, _L("Rebuild") + dots);
 
-    MainFrame *old_main_frame = mainframe;
     struct ClientData : wxClientData
     {
         ~ClientData() { release_window_pools(); }
@@ -4701,7 +4904,11 @@ void GUI_App::recreate_GUI(const wxString &msg_name)
     // MainFrame construction + load_current_presets, then one full_config
     // before Show() so project_config reaches the new Plater.
     PlaterConfigChangeSuspend suspend_plater_config(*this);
-    mainframe = new MainFrame();
+    mainframe = new MainFrame(std::move(document_preset_bundle));
+    MainFrame *new_main_frame = mainframe;
+    activate_document_window(new_main_frame);
+    close_document_window(old_main_frame);
+    activate_document_window(new_main_frame);
     if (is_editor())
         // hide settings tabs after first Layout
         mainframe->select_tab(size_t(MainFrame::tp3DEditor));
@@ -4719,6 +4926,7 @@ void GUI_App::recreate_GUI(const wxString &msg_name)
         MainFrame* queue_frame = mainframe;
         m_printhost_job_queue.reset(new PrintHostJobQueue(
             [queue_frame]() { return queue_frame->printhost_queue_dlg(); }));
+        m_printhost_job_queue_owner = queue_frame;
     }
     old_main_frame->Destroy();
 
@@ -7837,6 +8045,10 @@ bool GUI_App::load_language(wxString language, bool initial)
 
 Tab* GUI_App::get_tab(Preset::Type type)
 {
+    if (mainframe != nullptr) {
+        if (Tab *tab = mainframe->get_tab(type))
+            return tab->completed() ? tab : nullptr;
+    }
     for (Tab* tab: tabs_list)
         if (tab->type() == type)
             return tab->completed() ? tab : nullptr; // To avoid actions with no-completed Tab
@@ -7845,12 +8057,20 @@ Tab* GUI_App::get_tab(Preset::Type type)
 
 Tab* GUI_App::get_plate_tab()
 {
+    // The active document window owns the plate tab; plate_tab is only the mirror
+    // kept for the (rare) call sites that run before a document window exists.
+    if (mainframe != nullptr)
+        return mainframe->plate_tab();
     return plate_tab;
 }
 
 Tab* GUI_App::get_model_tab(bool part)
 {
     const size_t index = part ? 1 : 0;
+    if (mainframe != nullptr) {
+        if (Tab *tab = mainframe->get_model_tab(part))
+            return tab;
+    }
     return index < model_tabs_list.size() ? model_tabs_list[index] : nullptr;
 }
 
@@ -8588,18 +8808,9 @@ void GUI_App::MacOpenURL(const wxString& url)
 // wxWidgets override to get an event on open files.
 void GUI_App::MacOpenFiles(const wxArrayString &fileNames)
 {
-    bool single_instance = app_config->get("app", "single_instance") == "true";
-    if (m_post_initialized && !single_instance) {
-        bool has3mf = false;
-        std::vector<wxString> names;
-        for (auto & n : fileNames) {
-            has3mf |= n.EndsWith(".3mf");
-            names.push_back(n);
-        }
-        if (has3mf) {
-            start_new_slicer(names);
-            return;
-        }
+    if (m_post_initialized) {
+        open_files_in_document_windows(fileNames);
+        return;
     }
     std::vector<std::string> files;
     std::vector<wxString>    gcode_files;

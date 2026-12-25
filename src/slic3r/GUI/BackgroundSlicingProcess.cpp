@@ -689,7 +689,9 @@ bool BackgroundSlicingProcess::execute_ui_task(std::function<void()> task)
 	bool result = false;
 	if (running) {
 		std::shared_ptr<UITask> ctx = m_ui_task;
-		m_plater->CallAfter([task, ctx]() {
+		m_plater->CallAfter([task, ctx, plater = m_plater]() {
+			// The task reads application-wide state; make that this document's.
+			GUI::DocumentWindowScope document_scope(plater->main_frame());
 			// Running on the UI thread, thus ctx->state does not need to be guarded with mutex against ::cancel_ui_task().
 			assert(ctx->state == UITask::Planned || ctx->state == UITask::Canceled);
 			if (ctx->state == UITask::Planned) {

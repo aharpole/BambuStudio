@@ -60,6 +60,8 @@ public:
 	void    init(wxEvtHandler* callback_evt_handler);
 	// stops listening, on linux stops the background thread
 	void    shutdown(MainFrame* main_frame);
+	// Send messages to another window; the first one may close before the application does.
+	void retarget(wxEvtHandler* callback_evt_handler) { if (m_initialized) m_callback_evt_handler = callback_evt_handler; }
 
 	//finds paths to models in message(= command line arguments, first should be prusaSlicer executable)
 	//and sends them to plater via LoadFromOtherInstanceEvent

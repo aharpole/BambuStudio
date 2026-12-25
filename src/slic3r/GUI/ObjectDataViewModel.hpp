@@ -14,6 +14,7 @@ enum class ModelVolumeType : int;
 
 namespace GUI {
 class PartPlate;
+class Plater;
 
 typedef double                          coordf_t;
 typedef std::pair<coordf_t, coordf_t>   t_layer_height_range;
@@ -344,6 +345,7 @@ wxDECLARE_EVENT(wxCUSTOMEVT_LAST_VOLUME_IS_DELETED, wxCommandEvent);
 
 class ObjectDataViewModel :public wxDataViewModel
 {
+    Plater*                                     m_plater { nullptr };
     std::vector<ObjectDataViewModelNode*>       m_plates;
     std::vector<ObjectDataViewModelNode*>       m_objects;
     std::vector<wxBitmap>                       m_volume_bmps;
@@ -363,7 +365,7 @@ class ObjectDataViewModel :public wxDataViewModel
     std::map<int,std::map<int, int>>                                      m_ui_and_3d_volume_maps;
 
 public:
-    ObjectDataViewModel();
+    explicit ObjectDataViewModel(Plater* plater);
     ~ObjectDataViewModel();
 
     void Init();

@@ -2977,6 +2977,7 @@ void GLCanvas3D::mark_context_dirty()
 
 void GLCanvas3D::render(bool only_init)
 {
+    DocumentWindowScope document_scope(m_plater != nullptr ? m_plater->main_frame() : nullptr);
     if (m_in_render) {
         // if called recursively, return
         m_dirty = true;
@@ -3714,6 +3715,7 @@ void GLCanvas3D::mirror_selection(Axis axis)
 // 5) Out of bed collision status & message overlay (texture)
 void GLCanvas3D::reload_scene(bool refresh_immediately, bool force_full_scene_refresh)
 {
+    DocumentWindowScope document_scope(m_plater != nullptr ? m_plater->main_frame() : nullptr);
     if (m_canvas == nullptr || m_config == nullptr || m_model == nullptr)
         return;
 
@@ -4649,6 +4651,7 @@ void GLCanvas3D::on_size(wxSizeEvent& evt)
 
 bool GLCanvas3D::_do_idle_work()
 {
+    DocumentWindowScope document_scope(m_plater != nullptr ? m_plater->main_frame() : nullptr);
     const auto& p_main_toolbar = get_main_toolbar();
     if (p_main_toolbar) {
         m_dirty |= p_main_toolbar->update_items_state();
@@ -5459,6 +5462,7 @@ void GLCanvas3D::on_key(wxKeyEvent& evt)
 
 void GLCanvas3D::on_mouse_wheel(wxMouseEvent& evt)
 {
+    DocumentWindowScope document_scope(m_plater != nullptr ? m_plater->main_frame() : nullptr);
 #ifdef WIN32
     // Try to filter out spurious mouse wheel events comming from 3D mouse.
     if (wxGetApp().plater()->get_mouse3d_controller().process_mouse_wheel())
@@ -5715,6 +5719,7 @@ std::string format_mouse_event_debug_message(const wxMouseEvent &evt)
 
 void GLCanvas3D::on_gesture(wxGestureEvent &evt)
 {
+    DocumentWindowScope document_scope(m_plater != nullptr ? m_plater->main_frame() : nullptr);
     if (!m_initialized || !_set_current(true))
         return;
 
@@ -5757,6 +5762,7 @@ void GLCanvas3D::on_gesture(wxGestureEvent &evt)
 
 void GLCanvas3D::on_mouse(wxMouseEvent& evt)
 {
+    DocumentWindowScope document_scope(m_plater != nullptr ? m_plater->main_frame() : nullptr);
     if (!m_initialized || !_set_current(true))
         return;
 

@@ -28,13 +28,23 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 GUI = "src/slic3r/GUI/"
 
-# file -> (header declaring the class, {class: expression for its plater})
+# file -> (header declaring the class, {class: substitutions})
+# A bare string is shorthand for "the plater, and nothing else".
 RULES = {
     GUI + "GLCanvas3D.cpp": (GUI + "GLCanvas3D.hpp", {
         "GLCanvas3D": "m_plater",
         "GLCanvas3D::LayersEditing": "m_canvas.plater()",
         "GLCanvas3D::Labels": "m_canvas.plater()",
         "GLCanvas3D::WipeTowerInfo": "m_plater",
+    }),
+    GUI + "GUI_ObjectList.cpp": (GUI + "GUI_ObjectList.hpp", {
+        "ObjectList": {
+            "plater()": "m_plater",
+            "model()": "m_plater->model()",
+            "preset_bundle": "m_preset_bundle",
+            "mainframe": "m_main_frame",
+            "params_panel()": "m_main_frame->params_panel()",
+        },
     }),
 }
 
@@ -46,9 +56,20 @@ KEEP = {
         "C callback for the search popup, which is only open in the active window",
     (GUI + "GLCanvas3D.cpp", "GLCanvas3D::clear_isolated_volumes_cache"):
         "static: clears a cache that every canvas shares",
+    # File-local helpers of actions the user takes in a window, which makes it the active one.
+    (GUI + "GUI_ObjectList.cpp", "model_object_uses_mixed_filament"): "helper of a user action",
+    (GUI + "GUI_ObjectList.cpp", "create_mesh"): "helper of a user action",
+    (GUI + "GUI_ObjectList.cpp", "get_min_layer_height"): "helper of a user action",
+    (GUI + "GUI_ObjectList.cpp", "get_max_layer_height"): "helper of a user action",
+    (GUI + "GUI_ObjectList.cpp", "?"): "constructor initialiser: fallback when a list has no window",
 }
 
-LOOKUP = re.compile(r"(?:(?:Slic3r::)?GUI::)?wxGetApp\(\)\.plater\(\)")
+
+def lookup(names):
+    alternatives = "|".join(re.escape(n) for n in names)
+    return re.compile(r"(?:(?:Slic3r::)?GUI::)?wxGetApp\(\)\.(%s)(?!\w)" % alternatives)
+
+
 LAMBDA = re.compile(r"\[([^\[\]]*)\]\s*(?:\([^{}]*\)\s*)?(?:mutable\s*)?(?:noexcept\s*)?(?:->\s*[\w:<>*&\s]+)?$", re.S)
 FUNC = re.compile(r"((?:\w+::)*)(~?\w+)\s*\([^;{}]*$", re.S)
 CONTROL = {"if", "for", "while", "switch", "catch", "return", "sizeof"}
@@ -113,20 +134,22 @@ def scopes_at(code, offsets):
 def process(path):
     """-> (new source, lookups left alone as [(line, function)])"""
     header, classes = RULES[path]
+    classes = {c: {"plater()": r} if isinstance(r, str) else r for c, r in classes.items()}
     src = (ROOT / path).read_bytes().decode("utf-8")
     code = blank_noncode(src)
     statics = static_members((ROOT / header).read_bytes().decode("utf-8"))
-    hits = list(LOOKUP.finditer(code))
+    hits = list(lookup({n for r in classes.values() for n in r}).finditer(code))
     scopes = scopes_at(code, [h.start() for h in hits])
     edits, left = {}, []
     for h in hits:
         stack = scopes[h.start()]
         func = next((n for k, n in stack if k == "func"), "?")
+        func = re.sub(r"^(Slic3r::)?GUI::", "", func)
         cls, _, name = func.rpartition("::")
-        if cls not in classes or name in statics:
+        if h.group(1) not in classes.get(cls, {}) or name in statics:
             left.append((src.count("\n", 0, h.start()) + 1, func))
             continue
-        edits[(h.start(), h.end())] = classes[cls]
+        edits[(h.start(), h.end())] = classes[cls][h.group(1)]
         for kind, span in stack:
             if kind == "lambda":
                 caps = [c.strip() for c in src[span[0]:span[1]].split(",") if c.strip()]
@@ -155,7 +178,7 @@ def main():
             bad += 1
         for line, func in left:
             if (path, func) not in KEEP:
-                print(f"{path}:{line}: application-wide plater lookup in {func}, needs a decision")
+                print(f"{path}:{line}: application-wide lookup in {func}, needs a decision")
                 bad += 1
     if bad:
         print(f"{bad} problem(s). Retarget by hand, or add to KEEP with the reason.")

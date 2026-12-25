@@ -29,6 +29,7 @@ class ModelConfig;
 class ModelObject;
 class ModelVolume;
 class TriangleMesh;
+class PresetBundle;
 class GLVolume;
 struct TextInfo;
 enum class ModelVolumeType : int;
@@ -58,6 +59,8 @@ class PartPlate;
 wxDECLARE_EVENT(EVT_OBJ_LIST_OBJECT_SELECT, SimpleEvent);
 wxDECLARE_EVENT(EVT_PARTPLATE_LIST_PLATE_SELECT, IntEvent);
 class BitmapComboBox;
+class MainFrame;
+class Plater;
 
 // Per-object / per-volume config keys (besides "extruder") that store a 1-based filament index.
 // Single source of truth shared by the delete remap (update_filament_values_for_items_when_delete_filament)
@@ -148,6 +151,9 @@ public:
     };
 
 private:
+    Plater*             m_plater{ nullptr };
+    MainFrame*          m_main_frame{ nullptr };
+    PresetBundle*       m_preset_bundle{ nullptr };
     SELECTION_MODE  m_selection_mode {smUndef};
     int             m_selected_layers_range_idx {-1};
 
@@ -230,9 +236,20 @@ private:
             this->EnsureVisible(item);
     }
 
+    // File-local helpers upstream; members here so they answer for this window.
+    PrinterTechnology   printer_technology() const;
+    const Selection&    scene_selection() const;
+    DynamicPrintConfig& printer_config() const;
+    int                 filaments_count() const;
+    void                take_snapshot(const std::string& snapshot_name) const;
+
 public:
-    ObjectList(wxWindow* parent);
+    ObjectList(wxWindow* parent, Plater* plater, MainFrame* main_frame);
     ~ObjectList();
+
+    Plater*             plater() const { return m_plater; }
+    MainFrame*          main_frame() const { return m_main_frame; }
+    PresetBundle*       preset_bundle() const { return m_preset_bundle; }
 
     void set_min_height();
     void update_min_height();

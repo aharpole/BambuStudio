@@ -619,6 +619,9 @@ void free_window(wxWindow *win)
         if (dynamic_cast<wxTextCtrl*>(c))
             unbind_events(c);
     win->Hide();
+    // The last window is being destroyed: nothing will reuse this, and its parent deletes it.
+    if (wxGetApp().mainframe == nullptr)
+        return;
     if (auto sizer = win->GetContainingSizer())
         sizer->Clear();
     win->Reparent(wxGetApp().mainframe);
@@ -627,6 +630,18 @@ void free_window(wxWindow *win)
 #else
     delete win;
 #endif
+}
+
+// Unused controls wait in application-wide pools as hidden children of some document window.
+// Forget the ones that are about to be destroyed with this window.
+void remove_from_window_pools(const wxWindow *document_window)
+{
+    for (auto spool : spools) {
+        auto &pool = **spool;
+        pool.erase(std::remove_if(pool.begin(), pool.end(),
+                                  [document_window](const wxWindow *win) { return win->GetParent() == document_window; }),
+                   pool.end());
+    }
 }
 
 template<class T>

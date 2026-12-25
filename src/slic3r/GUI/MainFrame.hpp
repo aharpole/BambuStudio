@@ -2,6 +2,9 @@
 #define slic3r_MainFrame_hpp_
 
 #include "libslic3r/PrintConfig.hpp"
+#include "libslic3r/PresetBundle.hpp"
+
+#include "DocumentWindowRegistry.hpp"
 
 #include <boost/property_tree/ptree_fwd.hpp>
 
@@ -237,8 +240,8 @@ protected:
 #endif
 
 public:
-    MainFrame();
-    ~MainFrame() = default;
+    explicit MainFrame(std::unique_ptr<PresetBundle> document_preset_bundle = nullptr);
+    ~MainFrame() override;
 #ifdef __APPLE__
     bool get_mac_full_screen() { return m_mac_fullscreen; }
 #endif
@@ -287,10 +290,32 @@ public:
 
     void update_layout();
 
+    PresetBundle *document_preset_bundle() { return m_document_preset_bundle.get(); }
+    const PresetBundle *document_preset_bundle() const { return m_document_preset_bundle.get(); }
+    std::unique_ptr<PresetBundle> take_document_preset_bundle() { return std::move(m_document_preset_bundle); }
+    void        register_tab(Tab *tab);
+    void        register_model_tab(Tab *tab);
+    void        set_plate_tab(Tab *tab);
+    Tab *       get_tab(Preset::Type type) const;
+    Tab *       get_model_tab(bool part = false) const;
+    Tab *       get_layer_tab() const;
+    const std::vector<Tab *> &tabs() const { return m_tab_table.tabs(); }
+    const std::vector<Tab *> &model_tabs() const { return m_tab_table.model_tabs(); }
+    Tab *       plate_tab() const { return m_tab_table.plate_tab(); }
+    void        shutdown_document();
+    void        arm_backup();
+    // libslic3r keeps one set of "unsaved changes" flags for the whole application. Without
+    // these, saving one window would let another close without asking about its changes.
+    void        store_unsaved_flags();
+    void        restore_unsaved_flags();
+    // False while this frame's constructor is still running.
+    bool        is_constructed() const { return m_constructed; }
+
 	// Called when closing the application and when switching the application language.
 	void 		shutdown();
 
     Plater*     plater() { return m_plater; }
+    ParamsPanel* params_panel() { return m_param_panel; }
 
     // BBS
     BBLTopbar* topbar() { return m_topbar; }
@@ -380,6 +405,7 @@ public:
     bool can_upload() const;
     void save_project();
     bool save_project_as(const wxString& filename = wxString());
+    void open_project_in_new_window();
 
     // Gate for leaving the project page while it is being edited. Returns true when
     // the caller may proceed. Returns false when the caller must abort (veto) either
@@ -463,6 +489,12 @@ public:
 
     wxStaticBitmap* split_line_icon{nullptr};
     ExpandButtonHolder* expand_program_holder{nullptr};
+
+    bool m_constructed{ false };
+    bool m_unsaved{ false };
+    bool m_unsaved_for_backup{ false };
+    std::unique_ptr<PresetBundle> m_document_preset_bundle;
+    DocumentTabTable<Tab, Preset::Type> m_tab_table;
 
     SidePopup*  m_slice_option_pop_up{ nullptr };
 

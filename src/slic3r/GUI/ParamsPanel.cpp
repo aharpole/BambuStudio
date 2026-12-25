@@ -249,6 +249,8 @@ void ParamsPanel::Highlighter::blink()
 ParamsPanel::ParamsPanel( wxWindow* parent, wxWindowID id, const wxPoint& pos, const wxSize& size, long style, const wxString& name )
     : wxPanel( parent, id, pos, size, style, name )
 {
+    m_main_frame = dynamic_cast<MainFrame *>(wxGetTopLevelParent(parent));
+
     // BBS: new layout
     SetBackgroundColour(*wxWHITE);
 #if __WXOSX__
@@ -521,8 +523,12 @@ void ParamsPanel::rebuild_panels()
 
 void ParamsPanel::refresh_tabs()
 {
-    auto& tabs_list = wxGetApp().tabs_list;
-    auto print_tech = wxGetApp().preset_bundle->printers.get_selected_preset().printer_technology();
+    const auto &tabs_list = m_main_frame != nullptr ? m_main_frame->tabs() : wxGetApp().tabs_list;
+    PresetBundle *preset_bundle = m_main_frame != nullptr ? m_main_frame->document_preset_bundle() : wxGetApp().preset_bundle;
+    if (preset_bundle == nullptr)
+        return;
+
+    auto print_tech = preset_bundle->printers.get_selected_preset().printer_technology();
     for (auto tab : tabs_list)
         if (tab->supports_printer_technology(print_tech))
         {
@@ -547,10 +553,17 @@ void ParamsPanel::refresh_tabs()
             }
         }
     if (m_top_panel) {
-        m_tab_print_plate = wxGetApp().get_plate_tab();
-        m_tab_print_object = wxGetApp().get_model_tab();
-        m_tab_print_part = wxGetApp().get_model_tab(true);
-        m_tab_print_layer = wxGetApp().get_layer_tab();
+        if (m_main_frame != nullptr) {
+            m_tab_print_plate = m_main_frame->plate_tab();
+            m_tab_print_object = m_main_frame->get_model_tab();
+            m_tab_print_part = m_main_frame->get_model_tab(true);
+            m_tab_print_layer = m_main_frame->get_layer_tab();
+        } else {
+            m_tab_print_plate = wxGetApp().get_plate_tab();
+            m_tab_print_object = wxGetApp().get_model_tab();
+            m_tab_print_part = wxGetApp().get_model_tab(true);
+            m_tab_print_layer = wxGetApp().get_layer_tab();
+        }
     }
     return;
 }

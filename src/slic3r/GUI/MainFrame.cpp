@@ -160,12 +160,8 @@ public:
     BambuStudioTaskBarIcon(wxTaskBarIconType iconType = wxTBI_DEFAULT_TYPE) : wxTaskBarIcon(iconType) {}
     wxMenu *CreatePopupMenu() override {
         wxMenu *menu = new wxMenu;
-        if (wxGetApp().app_config->get("single_instance") == "false") {
-            // Only allow opening a new PrusaSlicer instance on OSX if "single_instance" is disabled,
-            // as starting new instances would interfere with the locking mechanism of "single_instance" support.
-            append_menu_item(menu, wxID_ANY, _L("New Window"), _L("Open a new window"),
-            [](wxCommandEvent&) { start_new_slicer(); }, "", nullptr);
-        }
+        append_menu_item(menu, wxID_ANY, _L("New Window"), _L("Open a new window"),
+            [](wxCommandEvent&) { wxGetApp().create_document_window(); }, "", nullptr);
 //        append_menu_item(menu, wxID_ANY, _L("G-code Viewer") + dots, _L("Open G-code Viewer"),
 //            [](wxCommandEvent&) { start_new_gcodeviewer_open_file(); }, "", nullptr);
         return menu;
@@ -227,13 +223,16 @@ static const wxString ctrl = ("Ctrl+");
 static const wxString ctrl = _L("Ctrl+");
 #endif
 
-MainFrame::MainFrame() :
+MainFrame::MainFrame(std::unique_ptr<PresetBundle> document_preset_bundle) :
 DPIFrame(NULL, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, BORDERLESS_FRAME_STYLE, "mainframe")
     // BBS
     , m_recent_projects(18)
     , m_settings_dialog(this)
+    , m_document_preset_bundle(std::move(document_preset_bundle))
 {
     PERF_TRACE("startup.creating_main_window");
+    // Code below still looks the frame up through the application.
+    wxGetApp().mainframe = this;
 
     // DiffPresetDialog / PrintHostQueueDialog are created on first use (see
     // diff_dialog() / printhost_queue_dlg()) so startup skips dual PresetBundle
@@ -314,7 +313,7 @@ DPIFrame(NULL, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, BORDERLESS_FRAME_
 		set_title_colour_after_set_title(GetHandle());
 		m_reset_title_text_colour_timer->Stop();
 	});
-	this->Bind(wxEVT_FULLSCREEN, [this](wxFullScreenEvent& e) {
+    this->Bind(wxEVT_FULLSCREEN, [this](wxFullScreenEvent& e) {
 		set_tag_when_enter_full_screen(e.IsFullScreen());
 		if (!e.IsFullScreen()) {
             if (m_reset_title_text_colour_timer) {
@@ -326,7 +325,7 @@ DPIFrame(NULL, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, BORDERLESS_FRAME_
             m_mac_fullscreen = true;
         }
         auto int_event = new IntEvent(EVT_NOTICE_FULL_SCREEN_CHANGED, e.IsFullScreen() ? 1 : 0);
-        wxQueueEvent(wxGetApp().plater(), int_event);
+        wxQueueEvent(m_plater, int_event);
 		e.Skip();
 	});
 #endif
@@ -512,6 +511,7 @@ DPIFrame(NULL, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, BORDERLESS_FRAME_
     // declare events
     Bind(wxEVT_CLOSE_WINDOW, [this](wxCloseEvent& event) {
         BOOST_LOG_TRIVIAL(info) << "mainframe received close_widow event";
+        wxGetApp().activate_document_window(this);
         if (event.CanVeto() && m_plater->get_view3D_canvas3D()->get_gizmos_manager().is_in_editing_mode(true)) {
             // prevents to open the save dirty project dialog
             event.Veto();
@@ -663,6 +663,12 @@ DPIFrame(NULL, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, BORDERLESS_FRAME_
             obj_list->cancel_item_editing();
 
         m_plater->reset();
+        if (wxGetApp().document_window_count() > 1) {
+            shutdown_document();
+            wxGetApp().close_document_window(this);
+            event.Skip();
+            return;
+        }
         this->shutdown();
         // propagate event
 
@@ -674,6 +680,9 @@ DPIFrame(NULL, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, BORDERLESS_FRAME_
     //FIXME it seems this method is not called on application start-up, at least not on Windows. Why?
     // The same applies to wxEVT_CREATE, it is not being called on startup on Windows.
     Bind(wxEVT_ACTIVATE, [this](wxActivateEvent& event) {
+        if (event.GetActive()) {
+            wxGetApp().activate_document_window(this);
+        }
         if (m_plater != nullptr && event.GetActive())
             m_plater->on_activate();
         event.Skip();
@@ -684,9 +693,11 @@ DPIFrame(NULL, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, BORDERLESS_FRAME_
 // So, redraw explicitly canvas, when application is moved
 //FIXME maybe this is useful for __WXGTK3__ as well?
 #if __APPLE__
-    Bind(wxEVT_MOVE, [](wxMoveEvent& event) {
-        wxGetApp().plater()->get_current_canvas3D()->set_as_dirty();
-        wxGetApp().plater()->get_current_canvas3D()->request_extra_frame();
+    Bind(wxEVT_MOVE, [this](wxMoveEvent& event) {
+        if (m_plater != nullptr) {
+            m_plater->get_current_canvas3D()->set_as_dirty();
+            m_plater->get_current_canvas3D()->request_extra_frame();
+        }
         event.Skip();
     });
 #endif
@@ -697,30 +708,11 @@ DPIFrame(NULL, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, BORDERLESS_FRAME_
         // BBS
         update_slice_print_status(eEventSliceUpdate, true, true);
 
-        // BBS: backup project
-        if (wxGetApp().app_config->get("backup_switch") == "true") {
-            std::string backup_interval;
-            if (!wxGetApp().app_config->get("app", "backup_interval", backup_interval))
-                backup_interval = "10";
-            Slic3r::set_backup_interval(boost::lexical_cast<long>(backup_interval));
-        } else {
-            Slic3r::set_backup_interval(0);
-        }
-        Slic3r::set_backup_callback([this](int action) {
-            if (action == 0) {
-                wxPostEvent(this, wxCommandEvent(EVT_BACKUP_POST));
-            }
-            else if (action == 1) {
-                if (!m_plater->up_to_date(false, true)) {
-                    m_plater->export_3mf(m_plater->model().get_backup_path() + "/.3mf", SaveStrategy::Backup);
-                    m_plater->up_to_date(true, true);
-                }
-            }
-         });
+        arm_backup();
         Bind(EVT_BACKUP_POST, [](wxCommandEvent& e) {
             Slic3r::run_backup_ui_tasks();
             });
-;    }
+    }
     this->Bind(wxEVT_CHAR_HOOK, [this](wxKeyEvent &evt) {
         const int key_code = evt.GetKeyCode();
 #ifdef __APPLE__
@@ -772,7 +764,7 @@ DPIFrame(NULL, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, BORDERLESS_FRAME_
         else if (evt.CmdDown() && evt.GetKeyCode() == 'G') { if (can_export_gcode()) { wxPostEvent(m_plater, SimpleEvent(EVT_GLTOOLBAR_EXPORT_SLICED_FILE)); } evt.Skip(); return; }
         if (evt.CmdDown() && evt.GetKeyCode() == 'J') { printhost_queue_dlg()->Show(); return; }
         if (evt.CmdDown() && evt.GetKeyCode() == 'N') { m_plater->new_project(); return;}
-        if (evt.CmdDown() && evt.GetKeyCode() == 'O') { m_plater->load_project(); return;}
+        if (evt.CmdDown() && evt.GetKeyCode() == 'O') { open_project_in_new_window(); return;}
         if (evt.CmdDown() && evt.ShiftDown() && evt.GetKeyCode() == 'S') { if (can_save_as()) m_plater->save_project(true); return;}
         else if (evt.CmdDown() && evt.GetKeyCode() == 'S') { if (can_save()) m_plater->save_project(); return;}
         if (evt.CmdDown() && evt.GetKeyCode() == 'F') {
@@ -879,6 +871,11 @@ DPIFrame(NULL, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, BORDERLESS_FRAME_
 
     wxGetApp().persist_window_geometry(this, true);
     wxGetApp().persist_window_geometry(&m_settings_dialog, true);
+
+    // From here on the document window is complete.  Code that runs while the
+    // frame is still being assembled (the Plater and its views are created from
+    // inside this constructor) must not touch it - see Preview::load_print_as_fff().
+    m_constructed = true;
 }
 
 #ifdef __WIN32__
@@ -1229,8 +1226,96 @@ void MainFrame::update_layout()
     Thaw();
 }
 
-// Called when closing the application and when switching the application language.
-void MainFrame::shutdown()
+// Point the backup worker at this window. It serves one window at a time, so this runs
+// again whenever another window becomes the active one; shutdown_document() detaches it.
+void MainFrame::arm_backup()
+{
+    if (m_plater == nullptr)
+        return;
+    // BBS: backup project
+    if (wxGetApp().app_config->get("backup_switch") == "true") {
+        std::string backup_interval;
+        if (!wxGetApp().app_config->get("app", "backup_interval", backup_interval))
+            backup_interval = "10";
+        Slic3r::set_backup_interval(boost::lexical_cast<long>(backup_interval));
+    } else {
+        Slic3r::set_backup_interval(0);
+    }
+    Slic3r::set_backup_callback([this](int action) {
+        if (action == 0) {
+            wxPostEvent(this, wxCommandEvent(EVT_BACKUP_POST));
+        }
+        else if (action == 1) {
+            if (!m_plater->up_to_date(false, true)) {
+                m_plater->export_3mf(m_plater->model().get_backup_path() + "/.3mf", SaveStrategy::Backup);
+                m_plater->up_to_date(true, true);
+            }
+        }
+     });
+}
+
+void MainFrame::store_unsaved_flags()
+{
+    m_unsaved            = Slic3r::has_other_changes(false);
+    m_unsaved_for_backup = Slic3r::has_other_changes(true);
+}
+
+void MainFrame::restore_unsaved_flags()
+{
+    Slic3r::put_other_changes();
+    if (!m_unsaved)
+        Slic3r::clear_other_changes(false);
+    if (!m_unsaved_for_backup)
+        Slic3r::clear_other_changes(true);
+}
+
+void remove_from_window_pools(const wxWindow *document_window); // Field.cpp
+
+MainFrame::~MainFrame()
+{
+    // A document window can also be torn down without going through the close
+    // handler (application teardown, or wxWidgets destroying it as a child).  Drop
+    // the registry entry here so nothing keeps pointing at a destroyed frame.
+    wxGetApp().forget_document_window(this);
+    remove_from_window_pools(this);
+
+    // Members go before the child windows do, but tabs, the plater and the object list keep
+    // pointers into this bundle. Hold it until the whole frame is gone.
+    if (m_document_preset_bundle)
+        wxGetApp().CallAfter([bundle = std::shared_ptr<PresetBundle>(std::move(m_document_preset_bundle))]() {});
+}
+
+void MainFrame::register_tab(Tab *tab)
+{
+    m_tab_table.register_tab(tab);
+}
+
+void MainFrame::register_model_tab(Tab *tab)
+{
+    m_tab_table.register_model_tab(tab);
+}
+
+void MainFrame::set_plate_tab(Tab *tab)
+{
+    m_tab_table.set_plate_tab(tab);
+}
+
+Tab *MainFrame::get_tab(Preset::Type type) const
+{
+    return m_tab_table.get_tab(type);
+}
+
+Tab *MainFrame::get_model_tab(bool part) const
+{
+    return m_tab_table.get_model_tab(part);
+}
+
+Tab *MainFrame::get_layer_tab() const
+{
+    return m_tab_table.get_layer_tab();
+}
+
+void MainFrame::shutdown_document()
 {
     BOOST_LOG_TRIVIAL(info) << "enter";
 
@@ -1273,33 +1358,25 @@ void MainFrame::shutdown()
 
         m_plater->get_ui_job_worker().cancel_all();
         m_plater->stop_jobs();
-
-        // Unbinding of wxWidgets event handling in canvases needs to be done here because on MAC,
-        // when closing the application using Command+Q, a mouse event is triggered after this lambda is completed,
-        // causing a crash
         m_plater->unbind_canvas_event_handlers();
-
-        // Cleanup of canvases' volumes needs to be done here or a crash may happen on some Linux Debian flavours
         m_plater->reset_canvas_volumes();
     }
 
-    // Weird things happen as the Paint messages are floating around the windows being destructed.
-    // Avoid the Paint messages by hiding the main window.
-    // Also the application closes much faster without these unnecessary screen refreshes.
-    // In addition, there were some crashes due to the Paint events sent to already destructed windows.
     this->Show(false);
-
     if (m_settings_dialog.IsShown())
-        // call Close() to trigger call to lambda defined into GUI_App::persist_window_geometry()
         m_settings_dialog.Close();
 
     if (m_plater != nullptr) {
-        // Stop the background thread (Windows and Linux).
-        // Disconnect from a 3DConnextion driver (OSX).
         m_plater->get_mouse3d_controller().shutdown();
-        // Store the device parameter database back to appconfig.
         m_plater->get_mouse3d_controller().save_config(*wxGetApp().app_config);
     }
+}
+
+// Called when closing the application and when switching the application language.
+void MainFrame::shutdown()
+{
+    BOOST_LOG_TRIVIAL(info) << "enter";
+    shutdown_document();
 
     // stop agent
     NetworkAgent* agent = wxGetApp().getAgent();
@@ -1355,9 +1432,14 @@ void MainFrame::remove_owned_tabs(std::vector<Tab *> &tabs)
 
 void MainFrame::update_filament_tab_ui()
 {
-    wxGetApp().get_tab(Preset::Type::TYPE_FILAMENT)->reload_config();
-    wxGetApp().get_tab(Preset::Type::TYPE_FILAMENT)->update_dirty();
-    wxGetApp().get_tab(Preset::Type::TYPE_FILAMENT)->update_tab_ui();
+    // This frame's own filament tab: the application-wide lookup follows the
+    // active document, which may be a different window.
+    Tab *filament_tab = get_tab(Preset::Type::TYPE_FILAMENT);
+    if (filament_tab == nullptr)
+        return;
+    filament_tab->reload_config();
+    filament_tab->update_dirty();
+    filament_tab->update_tab_ui();
 }
 
 void MainFrame::update_title()
@@ -1869,6 +1951,13 @@ void MainFrame::create_preset_tabs()
     //BBS: GUI refactor
     //m_param_panel = new ParamsPanel(m_tabpanel, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBK_LEFT | wxTAB_TRAVERSAL);
     m_param_dialog = new ParamsDialog(m_plater);
+    // The dialog is a top level window of its own, so its panel (and the tabs
+    // parented to it) cannot find this document window by walking up the window
+    // tree.  Hand it over explicitly before any tab is constructed.
+    if (m_param_panel != nullptr)
+        m_param_panel->set_main_frame(this);
+    if (m_param_dialog->panel() != nullptr)
+        m_param_dialog->panel()->set_main_frame(this);
 
     // The model tabs layer their per-object overrides on top of a parent tab's config. Wire
     // each one to the parent this frame just created, rather than letting them look it up
@@ -1906,16 +1995,20 @@ void MainFrame::create_preset_tabs()
 
 void MainFrame::add_created_tab(Tab* panel,  const std::string& bmp_name /*= ""*/)
 {
+    panel->set_main_frame(this);
+    register_tab(panel);
     panel->create_preset_tab();
 
+    // Plate and model tabs are registered as preset tabs by the Tab constructor,
+    // then moved into their own slots here.
     if (panel->type() == Preset::TYPE_PLATE) {
-        wxGetApp().tabs_list.pop_back();
-        wxGetApp().plate_tab = panel;
+        m_tab_table.unregister_tab(panel);
+        set_plate_tab(panel);
     }
     // BBS: model config
     if (panel->type() == Preset::TYPE_MODEL) {
-        wxGetApp().tabs_list.pop_back();
-        wxGetApp().model_tabs_list.push_back(panel);
+        m_tab_table.unregister_tab(panel);
+        register_model_tab(panel);
     }
 }
 
@@ -1996,6 +2089,21 @@ bool MainFrame::can_start_new_project() const
 bool MainFrame::can_open_project() const
 {
     return (m_plater && !m_plater->is_background_process_slicing());
+}
+
+void MainFrame::open_project_in_new_window()
+{
+    if (!can_open_project())
+        return;
+
+    wxString input_file;
+    wxGetApp().load_project(this, input_file);
+    if (input_file.empty())
+        return;
+
+    wxArrayString files;
+    files.push_back(input_file);
+    wxGetApp().create_document_window(files);
 }
 
 bool  MainFrame::can_add_models() const
@@ -2689,6 +2797,9 @@ wxBoxSizer* MainFrame::create_side_tools()
 
 bool MainFrame::get_enable_slice_status()
 {
+    if (m_plater == nullptr)
+        return false;
+
     bool enable = true;
 
     bool on_slicing = m_plater->is_background_process_slicing();
@@ -2744,11 +2855,14 @@ bool MainFrame::get_enable_slice_status()
 
 bool MainFrame::get_enable_print_status()
 {
+    if (m_plater == nullptr)
+        return false;
+
     bool enable = true;
 
     PartPlateList &part_plate_list = m_plater->get_partplate_list();
     PartPlate *current_plate = part_plate_list.get_curr_plate();
-    bool is_all_plates = wxGetApp().plater()->get_preview_canvas3D()->is_all_plates_selected();
+    bool is_all_plates = m_plater->get_preview_canvas3D()->is_all_plates_selected();
     if (m_print_select == ePrintAll)
     {
         if (m_plater->only_gcode_mode())
@@ -3039,16 +3153,21 @@ void MainFrame::on_sys_color_changed()
     m_param_panel->msw_rescale();
 
     // update Plater
-    wxGetApp().plater()->sys_color_changed();
+    // Use this frame's own children: with several document windows open the
+    // application-wide pointers describe whichever document is currently active,
+    // which is not necessarily the one receiving this event.
+    if (m_plater != nullptr)
+        m_plater->sys_color_changed();
     m_monitor->on_sys_color_changed();
     m_calibration->on_sys_color_changed();
     if (m_web_device) m_web_device->on_sys_color_changed();
     // update Tabs
-    for (auto tab : wxGetApp().tabs_list)
+    for (auto tab : m_tab_table.tabs())
         tab->sys_color_changed();
-    for (auto tab : wxGetApp().model_tabs_list)
+    for (auto tab : m_tab_table.model_tabs())
         tab->sys_color_changed();
-    wxGetApp().plate_tab->sys_color_changed();
+    if (Tab *plate_tab = m_tab_table.plate_tab())
+        plate_tab->sys_color_changed();
 
     MenuFactory::sys_color_changed(m_menubar);
 
@@ -3223,8 +3342,8 @@ void MainFrame::init_menubar_as_editor()
 #ifdef __APPLE__
         // New Window
         append_menu_item(fileMenu, wxID_ANY, _L("New Window"), _L("Start a new window"),
-                         [](wxCommandEvent&) { start_new_slicer(); }, "", nullptr,
-            [this] { return m_plater != nullptr && wxGetApp().app_config->get("app", "single_instance") == "false"; }, this);
+                         [](wxCommandEvent&) { wxGetApp().create_document_window(); }, "", nullptr,
+            [this] { return m_plater != nullptr; }, this);
 #endif
         // New Project
         append_menu_item(fileMenu, wxID_ANY, _L("New Project") + "\t" + ctrl + "N", _L("Start a new project"),
@@ -3234,11 +3353,11 @@ void MainFrame::init_menubar_as_editor()
 
 #ifndef __APPLE__
         append_menu_item(fileMenu, wxID_ANY, _L("Open Project") + dots + "\t" + ctrl + "O", _L("Open a project file"),
-            [this](wxCommandEvent&) { if (m_plater) m_plater->load_project(); }, "menu_open", nullptr,
+            [this](wxCommandEvent&) { open_project_in_new_window(); }, "menu_open", nullptr,
             [this](){return can_open_project(); }, this);
 #else
         append_menu_item(fileMenu, wxID_ANY, _L("Open Project") + dots + "\t" + ctrl + "O", _L("Open a project file"),
-            [this](wxCommandEvent&) { if (m_plater) m_plater->load_project(); }, "", nullptr,
+            [this](wxCommandEvent&) { open_project_in_new_window(); }, "", nullptr,
             [this](){return can_open_project(); }, this);
 #endif
 
@@ -4244,7 +4363,7 @@ void MainFrame::init_menubar_as_gcodeviewer()
             [this](wxCommandEvent&) { if (m_plater != nullptr) m_plater->export_toolpaths_to_obj(); }, "export_plater", nullptr,
             [this]() {return can_export_toolpaths(); }, this);
         append_menu_item(fileMenu, wxID_ANY, _L("Open &Studio") + dots, _L("Open Studio"),
-            [](wxCommandEvent&) { start_new_slicer(); }, "", nullptr,
+            [](wxCommandEvent&) { wxGetApp().create_document_window(); }, "", nullptr,
             []() {return true; }, this);
         fileMenu->AppendSeparator();
         append_menu_item(fileMenu, wxID_EXIT, _L("&Quit"), wxString::Format(_L("Quit %s"), SLIC3R_APP_NAME),

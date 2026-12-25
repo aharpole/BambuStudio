@@ -55,12 +55,12 @@ namespace GUI
 wxDEFINE_EVENT(EVT_OBJ_LIST_OBJECT_SELECT, SimpleEvent);
 wxDEFINE_EVENT(EVT_PARTPLATE_LIST_PLATE_SELECT, IntEvent);
 
-static PrinterTechnology printer_technology()
+PrinterTechnology ObjectList::printer_technology() const
 {
     return wxGetApp().preset_bundle->printers.get_selected_preset().printer_technology();
 }
 
-static const Selection& scene_selection()
+const Selection& ObjectList::scene_selection() const
 {
     //BBS AssembleView canvas has its own selection
     if (wxGetApp().plater()->get_current_canvas3D()->get_canvas_type() == GLCanvas3D::ECanvasType::CanvasAssembleView)
@@ -70,17 +70,17 @@ static const Selection& scene_selection()
 }
 
 // Config from current edited printer preset
-static DynamicPrintConfig& printer_config()
+DynamicPrintConfig& ObjectList::printer_config() const
 {
     return wxGetApp().preset_bundle->printers.get_edited_preset().config;
 }
 
-static int filaments_count()
+int ObjectList::filaments_count() const
 {
-    return wxGetApp().filaments_cnt();
+    return static_cast<int>(m_preset_bundle->filament_presets.size());
 }
 
-static void take_snapshot(const std::string& snapshot_name)
+void ObjectList::take_snapshot(const std::string& snapshot_name) const
 {
     Plater* plater = wxGetApp().plater();
     if (plater)
@@ -98,8 +98,13 @@ public:
         { GetGeneric().DrawItemSelectionRect(win, dc, rect, flags); }
 };
 
-ObjectList::ObjectList(wxWindow* parent) :
-    wxDataViewCtrl(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxDV_MULTIPLE)
+ObjectList::ObjectList(wxWindow* parent, Plater* plater, MainFrame* main_frame) :
+    wxDataViewCtrl(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxDV_MULTIPLE),
+    m_plater(plater),
+    m_main_frame(main_frame),
+    m_preset_bundle(main_frame != nullptr && main_frame->document_preset_bundle() != nullptr
+        ? main_frame->document_preset_bundle()
+        : wxGetApp().preset_bundle)
 {
     wxGetApp().UpdateDVCDarkUI(this, true);
 #ifdef __linux__
@@ -379,7 +384,7 @@ void ObjectList::create_objects_ctrl()
     SetMinSize(wxSize(-1, 3000));
 #endif
 
-    m_objects_model = new ObjectDataViewModel;
+    m_objects_model = new ObjectDataViewModel(m_plater);
     AssociateModel(m_objects_model);
     m_objects_model->SetAssociatedControl(this);
 #if wxUSE_DRAG_AND_DROP && wxUSE_UNICODE

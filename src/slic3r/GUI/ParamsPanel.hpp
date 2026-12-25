@@ -39,6 +39,8 @@ class StaticBox;
 namespace Slic3r {
 namespace GUI {
 
+class MainFrame;
+
 ///////////////////////////////////////////////////////////////////////////
 
 class TipsDialog : public DPIDialog
@@ -70,7 +72,15 @@ class ParamsPanel : public wxPanel
     int                 m_size_move = -1;
 #endif // __WXOSX__
 
+    public:
+        // The panel hosted by ParamsDialog is not a descendant of the MainFrame window
+        // tree, so it cannot discover its document window with wxGetTopLevelParent().
+        // MainFrame tells it explicitly right after the dialog is created.
+        void        set_main_frame(MainFrame* main_frame) { m_main_frame = main_frame; }
+        MainFrame*  main_frame() const { return m_main_frame; }
+
 	private:
+        MainFrame* m_main_frame { nullptr };
         void free_sizers();
         void delete_subwindows();
         void refresh_tabs();

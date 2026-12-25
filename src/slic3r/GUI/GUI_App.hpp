@@ -37,7 +37,10 @@
 #include <wx/msgdlg.h>
 #include <wx/language.h>
 
+#include "DocumentWindowRegistry.hpp"
+
 #include <mutex>
+#include <vector>
 #include <stack>
 #include "libslic3r/Log.hpp"
 
@@ -364,6 +367,8 @@ private:
 
     std::unique_ptr<ImGuiWrapper> m_imgui;
     std::unique_ptr<PrintHostJobQueue> m_printhost_job_queue;
+    // Document window whose PrintHostQueueDialog m_printhost_job_queue points at.
+    MainFrame*                        m_printhost_job_queue_owner{ nullptr };
 	std::unique_ptr <OtherInstanceMessageHandler> m_other_instance_message_handler;
     std::unique_ptr <wxSingleInstanceChecker> m_single_instance_checker;
     std::string m_instance_hash_string;
@@ -731,6 +736,23 @@ public:
     void                                               persist_window_geometry(wxTopLevelWindow *window, bool default_maximized = false);
     void            update_ui_from_settings();
 
+    MainFrame*      create_document_window(const wxArrayString &files = {});
+    void            register_document_window(MainFrame *main_frame);
+    void            activate_document_window(MainFrame *main_frame);
+    bool            is_document_window(const MainFrame *main_frame) const { return m_document_windows.contains(main_frame); }
+    MainFrame*      document_window_after_scope(MainFrame *previous, MainFrame *active_before) const { return m_document_windows.after_scope(previous, active_before); }
+    MainFrame*      active_document_window() const { return m_document_windows.active(); }
+    // Only redirect mainframe, plater(), preset_bundle and the tabs. See DocumentWindowScope.
+    void            point_at_document_window(MainFrame *main_frame);
+    void            close_document_window(MainFrame *main_frame);
+    // Drop a document window from the registry without promoting another one.
+    // Used from ~MainFrame, where reactivating a sibling is unsafe.
+    void            forget_document_window(MainFrame *main_frame);
+    void            rehome_printhost_job_queue(MainFrame *departing_window);
+    size_t          document_window_count() const { return m_document_windows.count(); }
+    PresetBundle*   preset_catalog() const { return m_preset_catalog; }
+    void            open_files_in_document_windows(const wxArrayString &files);
+
     bool            switch_language();
     bool            load_language(wxString language, bool initial);
 
@@ -855,7 +877,15 @@ public:
 
     std::vector<Tab *>      tabs_list;
     std::vector<Tab *>      model_tabs_list;
-    Tab*                    plate_tab { nullptr };
+    Tab*                    plate_tab{ nullptr };
+
+private:
+    DocumentWindowRegistry<MainFrame> m_document_windows;
+    PresetBundle *m_preset_catalog{ nullptr };
+    // Window that the application-wide backup worker and unsaved flags currently describe.
+    MainFrame *m_backup_window{ nullptr };
+
+public:
 
 	RemovableDriveManager* removable_drive_manager() { return m_removable_drive_manager.get(); }
 	OtherInstanceMessageHandler* other_instance_message_handler() { return m_other_instance_message_handler.get(); }
@@ -962,6 +992,25 @@ private:
     io_object_t            m_mac_io_obj;
     io_service_t           m_mac_io_service;
 #endif
+};
+
+// While this exists, wxGetApp().plater() and friends mean the given window's.
+//
+// For code that runs on behalf of a window the user may not be in: drawing it, or handling
+// the end of a slice. Activating the window instead would leave the application pointing at
+// it afterwards, and the user's next click in the front window would act on the wrong project.
+class DocumentWindowScope
+{
+public:
+    explicit DocumentWindowScope(MainFrame *document_window);
+    ~DocumentWindowScope();
+    DocumentWindowScope(const DocumentWindowScope &) = delete;
+    DocumentWindowScope &operator=(const DocumentWindowScope &) = delete;
+
+private:
+    MainFrame *m_previous{ nullptr };
+    MainFrame *m_active{ nullptr };
+    bool       m_redirected{ false };
 };
 
 DECLARE_APP(GUI_App)

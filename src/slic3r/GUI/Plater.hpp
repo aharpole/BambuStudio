@@ -412,6 +412,8 @@ public:
     using fs_path = boost::filesystem::path;
 
     Plater(wxWindow *parent, MainFrame *main_frame);
+    // The document window that owns this plater.
+    MainFrame *main_frame() const;
     Plater(Plater &&) = delete;
     Plater(const Plater &) = delete;
     Plater &operator=(Plater &&) = delete;
@@ -1227,7 +1229,7 @@ private:
 std::vector<int> get_min_flush_volumes(const DynamicPrintConfig &full_config, size_t nozzle_id);
 std::string      check_boolean_possible(const std::vector<const ModelVolume *> &volumes, csg::BooleanFailReason& fail_reason);
 
-Preset *get_printer_preset(const MachineObject *obj);
+Preset *get_printer_preset(const MachineObject *obj, PresetBundle *preset_bundle = nullptr);
 wxArrayString get_all_camera_view_type();
 
 

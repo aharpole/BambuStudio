@@ -4832,7 +4832,8 @@ Sidebar::Sidebar(Plater *parent)
         e.Skip();
         });
 
-    p->m_object_list = new ObjectList(p->scrolled);
+    p->m_object_list = new ObjectList(p->scrolled, p->plater,
+                                      dynamic_cast<MainFrame *>(wxGetTopLevelParent(p->scrolled)));
 
     p->sizer_params->Add(p->m_search_bar, 0, wxALL | wxEXPAND, 0);
     p->sizer_params->Add(p->m_object_list, 1, wxEXPAND | wxTOP, 0);
@@ -11288,7 +11289,7 @@ Plater::priv::priv(Plater *q, MainFrame *main_frame)
     PERF_TRACE("startup.plater.priv");
     // Give the slicing process its plater and preset bundle up front, so its
     // background thread never has to consult application-wide state.
-    background_process.set_document(q, wxGetApp().preset_bundle);
+    background_process.set_document(q, main_frame->document_preset_bundle());
     m_is_dark = wxGetApp().app_config->get_bool("dark_color_mode");
     m_aui_mgr.SetManagedWindow(q);
     m_aui_mgr.SetDockSizeConstraint(1, 1);
@@ -17359,6 +17360,7 @@ static NotificationManager::NotificationLevel slicing_warning_notif_level(int me
 
 void Plater::priv::on_slicing_update(SlicingStatusEvent &evt)
 {
+    DocumentWindowScope document_scope(main_frame);
     if (evt.status.is_helio && !helio_background_process.is_action_current(evt.generation)) {
         return;
     }
@@ -17445,6 +17447,7 @@ void Plater::priv::on_slicing_update(SlicingStatusEvent &evt)
 
 void Plater::priv::on_slicing_completed(wxCommandEvent & evt)
 {
+    DocumentWindowScope document_scope(main_frame);
     BOOST_LOG_TRIVIAL(debug) << boost::format("event_type %1%, string %2%") % evt.GetEventType() % evt.GetString();
     //BBS: add slice project logic
     if (m_slice_all && (m_cur_slice_plate < (partplate_list.get_plate_count() - 1))) {
@@ -17468,12 +17471,14 @@ void Plater::priv::on_slicing_completed(wxCommandEvent & evt)
 
 void Plater::priv::on_export_began(wxCommandEvent& evt)
 {
+    DocumentWindowScope document_scope(main_frame);
     if (show_warning_dialog)
         warnings_dialog();
 }
 
 void Plater::priv::on_export_finished(wxCommandEvent& evt)
 {
+    DocumentWindowScope document_scope(main_frame);
 #if 0
     //BBS: also export 3mf to the same directory for debugging
     std::string gcode_path_str(evt.GetString().ToUTF8().data());
@@ -21319,6 +21324,7 @@ void Plater::priv::init_notification_manager()
 void Plater::priv::update_objects_position_when_select_preset(const std::function<void()> &select_prest,
                                                               const bool *selection_aborted)
 {
+    DocumentWindowScope document_scope(main_frame);
     PartPlateList &old_plate_list = this->partplate_list;
     PartPlate     *old_plate      = old_plate_list.get_selected_plate();
     Vec3d          old_plate_pos  = old_plate->get_center_origin();
@@ -24662,6 +24668,9 @@ void Sidebar::set_btn_label(const ActionButtonType btn_type, const wxString& lab
 
 // Plater / Public
 
+// Null while Plater::priv is still being constructed.
+MainFrame *Plater::main_frame() const { return p ? p->main_frame : nullptr; }
+
 Plater::Plater(wxWindow *parent, MainFrame *main_frame)
     : wxPanel(parent, wxID_ANY, wxDefaultPosition, wxGetApp().get_min_size())
 {
@@ -24882,6 +24891,14 @@ bool Plater::try_sync_preset_with_connected_printer(int& nozzle_diameter)
     if (!dev)
         return false;
 
+    MainFrame *document_window = p->main_frame;
+    DocumentWindowScope document_scope(document_window);
+    PresetBundle *preset_bundle = document_window != nullptr && document_window->document_preset_bundle() != nullptr
+        ? document_window->document_preset_bundle()
+        : wxGetApp().preset_bundle;
+    if (!preset_bundle)
+        return false;
+
     MachineObject* obj = dev->get_selected_machine();
     if (!obj || !obj->is_info_ready() || obj->GetExtderSystem()->GetTotalExtderCount() <= 0) {
         BOOST_LOG_TRIVIAL(info) << "obj may empty";
@@ -24893,7 +24910,6 @@ bool Plater::try_sync_preset_with_connected_printer(int& nozzle_diameter)
         pop_warning_and_go_to_device_page(printer_name, Plater::PrinterWarningType::NOT_CONNECTED, _L("Sync printer information"));
         return false;
     }
-    PresetBundle* preset_bundle = wxGetApp().preset_bundle;
     Preset& printer_preset = preset_bundle->printers.get_selected_preset();
     double              preset_nozzle_diameter = 0.4;
     if (auto opt = printer_preset.config.option("nozzle_diameter"); opt) {
@@ -24903,7 +24919,7 @@ bool Plater::try_sync_preset_with_connected_printer(int& nozzle_diameter)
     std::string printer_type = obj->get_show_printer_type();
 
     // can not find the preset for connected printer, return false
-    Preset* machine_preset = get_printer_preset(obj);
+    Preset* machine_preset = get_printer_preset(obj, preset_bundle);
     if (!machine_preset) {
         BOOST_LOG_TRIVIAL(info) << "machine_preset is empty";
         return false;
@@ -28057,7 +28073,7 @@ void Plater::export_core_3mf()
     export_3mf(path_u8, SaveStrategy::Silence);
 }
 
-Preset *get_printer_preset(const MachineObject *obj)
+Preset *get_printer_preset(const MachineObject *obj, PresetBundle *preset_bundle)
 {
     if (!obj) return nullptr;
 
@@ -28080,7 +28096,10 @@ Preset *get_printer_preset(const MachineObject *obj)
         if (found) break;
     }
 
-    PresetBundle *preset_bundle  = wxGetApp().preset_bundle;
+    if (!preset_bundle)
+        preset_bundle = wxGetApp().preset_bundle;
+    if (!preset_bundle)
+        return nullptr;
     for (auto printer_it = preset_bundle->printers.begin(); printer_it != preset_bundle->printers.end(); printer_it++) {
         // only use system printer preset
         if (!printer_it->is_system)

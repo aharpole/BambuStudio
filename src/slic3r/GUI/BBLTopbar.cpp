@@ -345,8 +345,8 @@ BBLTopbar::~BBLTopbar()
 void BBLTopbar::OnOpenProject(wxAuiToolBarEvent& event)
 {
     MainFrame* main_frame = dynamic_cast<MainFrame*>(m_frame);
-    Plater* plater = main_frame->plater();
-    plater->load_project();
+    if (main_frame)
+        main_frame->open_project_in_new_window();
 }
 
 void BBLTopbar::show_publish_button(bool show)
@@ -358,7 +358,7 @@ void BBLTopbar::show_publish_button(bool show)
 void BBLTopbar::OnSaveProject(wxAuiToolBarEvent& event)
 {
     MainFrame* main_frame = dynamic_cast<MainFrame*>(m_frame);
-    Plater* plater = main_frame->plater();
+    Slic3r::GUI::Plater* plater = main_frame->plater();
     plater->save_project();
     EnableSaveItem(false);
 }
@@ -366,14 +366,14 @@ void BBLTopbar::OnSaveProject(wxAuiToolBarEvent& event)
 void BBLTopbar::OnUndo(wxAuiToolBarEvent& event)
 {
     MainFrame* main_frame = dynamic_cast<MainFrame*>(m_frame);
-    Plater* plater = main_frame->plater();
+    Slic3r::GUI::Plater* plater = main_frame->plater();
     plater->undo();
 }
 
 void BBLTopbar::OnRedo(wxAuiToolBarEvent& event)
 {
     MainFrame* main_frame = dynamic_cast<MainFrame*>(m_frame);
-    Plater* plater = main_frame->plater();
+    Slic3r::GUI::Plater* plater = main_frame->plater();
     plater->redo();
 }
 

@@ -673,14 +673,19 @@ void Preview::update_layers_slider(const std::vector<double>& layers_z, bool kee
 //BBS: add only gcode mode
 void Preview::load_print_as_fff(bool keep_z_range, bool only_gcode)
 {
-    if (wxGetApp().mainframe == nullptr || wxGetApp().is_recreating_gui())
-        // avoid processing while mainframe is being constructed
+    // Avoid processing while the owning document window is still being constructed:
+    // the Plater and its views are created from inside the MainFrame constructor, so a
+    // non-null plater is not on its own evidence that the document is usable yet.
+    if (m_plater == nullptr || wxGetApp().is_recreating_gui())
+        return;
+    const MainFrame *document_window = m_plater->main_frame();
+    if (document_window == nullptr || !document_window->is_constructed())
         return;
 
     // This runs from the Preview constructor, which Plater::priv's own constructor invokes -
     // at that point the plater's internals do not exist yet and every m_plater-> call below
     // would read through a half-built object.
-    if (m_plater == nullptr || !m_plater->is_initialized())
+    if (!m_plater->is_initialized())
         return;
 
     //BBS: add m_loaded_print logic

@@ -26,6 +26,8 @@ target_link_libraries(test_common INTERFACE Catch2::Catch2)
 target_link_libraries(test_common INTERFACE libcurl OpenSSL::SSL OpenSSL::Crypto)
 if (MSVC)
     target_link_options(test_common INTERFACE /FORCE:UNRESOLVED)
+elseif (APPLE)
+    target_link_options(test_common INTERFACE -Wl,-undefined,dynamic_lookup)
 endif()
 
 if (APPLE)
@@ -46,6 +48,17 @@ endif ()
 
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
+if (APPLE)
+    # add_test() does not find executables inside .app bundles.
+    set(CMAKE_MACOSX_BUNDLE OFF)
+    # libslic3r takes the address of nsvgDelete, so unlike the other unresolved symbols it
+    # has to exist when a test starts.
+    file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/nanosvg_impl.cpp
+        "#include <cstdio>\n#include <cstring>\n#include <cmath>\n#define NANOSVG_IMPLEMENTATION\n#include <nanosvg/nanosvg.h>\n")
+    add_library(test_nanosvg STATIC ${CMAKE_CURRENT_BINARY_DIR}/nanosvg_impl.cpp)
+    target_include_directories(test_nanosvg PRIVATE ${PROJECT_SOURCE_DIR}/src)
+endif ()
+
 add_subdirectory(slic3rutils)
 add_subdirectory(fff_print)
 add_subdirectory(fila_manager)
@@ -65,3 +78,9 @@ add_subdirectory(cpp17 EXCLUDE_FROM_ALL)    # does not have to be built all the 
 # add_subdirectory(example)
 
 add_subdirectory(material_color_label)
+
+if (APPLE)
+    foreach (_test support_material_on_wipe_tower periodic_modifier filament_group_capacity filament_group nozzle_inventory)
+        target_link_libraries(${_test}_tests test_nanosvg)
+    endforeach ()
+endif ()

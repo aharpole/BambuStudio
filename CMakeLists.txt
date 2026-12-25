@@ -613,6 +613,10 @@ endif ()
 find_package(PNG REQUIRED)
 
 set(OpenGL_GL_PREFERENCE "LEGACY")
+if (APPLE)
+    # CMAKE_FIND_FRAMEWORK is LAST, so with XQuartz installed this would pick X11's libGL.
+    find_library(OPENGL_gl_LIBRARY OpenGL)
+endif ()
 find_package(OpenGL REQUIRED)
 
 # Find glew or use bundled version

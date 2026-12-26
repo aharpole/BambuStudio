@@ -148,6 +148,16 @@ const ModelObjectPtrs& Selection::Clipboard::get_objects() const
     return m_model->objects;
 }
 
+// Multi-window fork: a single clipboard for the whole process. Every window's
+// Selection binds m_clipboard to this instance, so objects copied in one project
+// window can be pasted into another. Copy/paste run only on the GUI thread, so no
+// locking is needed.
+Selection::Clipboard& Selection::shared_clipboard()
+{
+    static Clipboard s_clipboard;
+    return s_clipboard;
+}
+
 
 Selection::Selection()
     : m_volumes(nullptr)
@@ -156,6 +166,7 @@ Selection::Selection()
     , m_mode(Instance)
     , m_type(Empty)
     , m_valid(false)
+    , m_clipboard(shared_clipboard())
     , m_scale_factor(1.0f)
     , m_dragging(false)
 {

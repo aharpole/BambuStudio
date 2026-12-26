@@ -219,6 +219,11 @@ public:
         void copy_volume_step_up() { ++m_copy_volume_step; }
     };
 
+    // Multi-window fork: one clipboard shared by every window's Selection, so
+    // objects copied in one project window can be pasted into another. m_clipboard
+    // references the single process-wide instance this returns.
+    static Clipboard& shared_clipboard();
+
 private:
     struct Cache
     {
@@ -247,7 +252,9 @@ private:
     // set of indices to m_volumes
     IndicesList m_list;
     Cache m_cache;
-    Clipboard m_clipboard;
+    // Reference to the process-wide clipboard (see shared_clipboard()), not an
+    // owned per-Selection instance, so copy/paste works across project windows.
+    Clipboard& m_clipboard;
     std::optional<BoundingBoxf3> m_bounding_box;
     // Bounding box of a selection, with no instance scaling applied. This bounding box
     // is useful for absolute scaling of tilted objects in world coordinate space.

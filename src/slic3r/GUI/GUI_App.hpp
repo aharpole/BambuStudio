@@ -745,6 +745,9 @@ public:
     // Only redirect mainframe, plater(), preset_bundle and the tabs. See DocumentWindowScope.
     void            point_at_document_window(MainFrame *main_frame);
     void            close_document_window(MainFrame *main_frame);
+    // Quit the whole app: close every document window (each may veto, e.g. for
+    // unsaved changes). Returns false if a window vetoed and the app stays open.
+    bool            request_quit();
     // Drop a document window from the registry without promoting another one.
     // Used from ~MainFrame, where reactivating a sibling is unsafe.
     void            forget_document_window(MainFrame *main_frame);

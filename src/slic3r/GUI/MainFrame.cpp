@@ -727,7 +727,7 @@ DPIFrame(NULL, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, BORDERLESS_FRAME_
             this->Iconize();
             return;
         }
-        if (evt.CmdDown() && evt.GetKeyCode() == 'Q') { wxPostEvent(this, wxCloseEvent(wxEVT_CLOSE_WINDOW)); return;}
+        if (evt.CmdDown() && evt.GetKeyCode() == 'Q') { wxGetApp().request_quit(); return;}
         if (evt.CmdDown() && evt.RawControlDown() && evt.GetKeyCode() == 'F') {
             EnableFullScreenView(true);
             if (IsFullScreen()) {
@@ -3545,10 +3545,10 @@ void MainFrame::init_menubar_as_editor()
 
 #ifndef __APPLE__
         append_menu_item(fileMenu, wxID_EXIT, _L("Quit"), wxString::Format(_L("Quit")),
-            [this](wxCommandEvent&) { Close(false); }, "menu_exit", nullptr);
+            [](wxCommandEvent&) { wxGetApp().request_quit(); }, "menu_exit", nullptr);
 #else
         append_menu_item(fileMenu, wxID_EXIT, _L("Quit"), wxString::Format(_L("Quit")),
-            [this](wxCommandEvent&) { Close(false); }, "", nullptr);
+            [](wxCommandEvent&) { wxGetApp().request_quit(); }, "", nullptr);
 #endif
     }
 
@@ -4317,8 +4317,8 @@ void MainFrame::init_menubar_as_editor()
     // wx bug: https://trac.wxwidgets.org/ticket/18328
     wxMenu* apple_menu = m_menubar->OSXGetAppleMenu();
     if (apple_menu != nullptr) {
-        apple_menu->Bind(wxEVT_MENU, [this](wxCommandEvent &) {
-            Close();
+        apple_menu->Bind(wxEVT_MENU, [](wxCommandEvent &) {
+            wxGetApp().request_quit();
         }, wxID_EXIT);
     }
 #endif // __APPLE__
@@ -4395,7 +4395,7 @@ void MainFrame::init_menubar_as_gcodeviewer()
             []() {return true; }, this);
         fileMenu->AppendSeparator();
         append_menu_item(fileMenu, wxID_EXIT, _L("&Quit"), wxString::Format(_L("Quit %s"), SLIC3R_APP_NAME),
-            [this](wxCommandEvent&) { Close(false); });
+            [](wxCommandEvent&) { wxGetApp().request_quit(); });
     }
 
     // View menu
@@ -4421,8 +4421,8 @@ void MainFrame::init_menubar_as_gcodeviewer()
     // wx bug: https://trac.wxwidgets.org/ticket/18328
     wxMenu* apple_menu = m_menubar->OSXGetAppleMenu();
     if (apple_menu != nullptr) {
-        apple_menu->Bind(wxEVT_MENU, [this](wxCommandEvent&) {
-            Close();
+        apple_menu->Bind(wxEVT_MENU, [](wxCommandEvent&) {
+            wxGetApp().request_quit();
             }, wxID_EXIT);
     }
 #endif // __APPLE__

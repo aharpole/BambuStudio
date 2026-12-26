@@ -1893,6 +1893,25 @@ void GUI_App::close_document_window(MainFrame *document_window)
     rehome_printhost_job_queue(document_window);
 }
 
+bool GUI_App::request_quit()
+{
+    // Quit the whole app, not just the front project window. Close every
+    // document window; each still gets to veto (e.g. the unsaved-changes
+    // prompt), and the last one to close runs MainFrame's full shutdown()
+    // path, which terminates the application. Snapshot the list first because
+    // close_document_window() mutates m_document_windows as windows go away.
+    const std::vector<MainFrame *> windows(m_document_windows.windows());
+    for (MainFrame *window : windows) {
+        if (window == nullptr)
+            continue;
+        // Close(false): allow a veto. If the user cancels (unsaved changes),
+        // stop and leave the remaining windows open.
+        if (!window->Close(false))
+            return false;
+    }
+    return true;
+}
+
 void GUI_App::forget_document_window(MainFrame *document_window)
 {
     if (m_backup_window == document_window)

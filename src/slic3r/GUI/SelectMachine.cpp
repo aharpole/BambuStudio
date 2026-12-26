@@ -3744,7 +3744,13 @@ void SelectMachineDialog::on_send_print()
 #endif
     if (m_print_type != PrintFromType::FROM_PRINT_QUEUE) {
         m_print_job->connection_type = obj_->connection_type();
-        m_print_job->cloud_print_only = obj_->is_support_cloud_print_only;
+        // FORK: do not let the printer's self-reported support_cloud_print_only force a
+        // cloud-only send. Custom/older firmware (e.g. a P1S on a private signing CA)
+        // reports this true, which tags the job "low_version" so the networking plugin
+        // skips the LAN route entirely, and also disables PrintJob's LAN-direct fallback.
+        // Treat the printer as LAN-capable so cloud_print=try_lan_first can send over the
+        // local network; a genuinely cloud-only printer still falls back to cloud.
+        m_print_job->cloud_print_only = false;
     }
 
     if (m_print_type == PrintFromType::FROM_NORMAL) {

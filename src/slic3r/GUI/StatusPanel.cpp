@@ -3589,7 +3589,8 @@ void StatusBasePanel::show_filament_load_group(bool show)
         if (!show && m_filament_load_box->IsShown()) { m_filament_load_box->Show(false); }
 
         if (obj) {
-            auto cur_ext = obj->GetExtderSystem()->GetCurrentExtder();
+            auto ext_system = obj->GetExtderSystem();
+            auto cur_ext    = ext_system ? ext_system->GetCurrentExtder() : nullptr;
             m_filament_step->SetupSteps(obj, cur_ext ? cur_ext->HasFilamentInExt() : false);
         }
 

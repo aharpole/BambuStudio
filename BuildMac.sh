@@ -38,7 +38,7 @@ while getopts "1dpa:st:xbc:h" opt; do
         echo "   -d: Build deps"
         echo "   -a: Set ARCHITECTURE (arm64 or x86_64 or universal)"
         echo "   -s: Build slicer only"
-        echo "   -t: Specify minimum version of the target platform, default is 10.15"
+        echo "   -t: Specify minimum version of the target platform, default is 11.0"
         echo "   -x: Use Ninja CMake generator, default is Xcode"
         echo "   -b: Build without reconfiguring CMake"
         echo "   -c: Set CMake build configuration, default is Release"
@@ -76,7 +76,7 @@ if [ -z "$DEPS_CMAKE_GENERATOR" ]; then
 fi
 
 if [ -z "$OSX_DEPLOYMENT_TARGET" ]; then
-  export OSX_DEPLOYMENT_TARGET="10.15"
+  export OSX_DEPLOYMENT_TARGET="11.0"
 fi
 
 echo "Build params:"

@@ -4576,7 +4576,12 @@ void GUI_App::init_label_colours()
 // ubuntu dark mode issue. https://github.com/bambulab/BambuStudio/issues/4943
     m_color_label_default           = is_dark_mode ? wxColour(250, 250, 250) : m_color_label_sys;
 #else
-    m_color_label_default = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOWTEXT);
+    // macOS: compute the default label color explicitly from the dark-mode flag
+    // instead of querying wxSYS_COLOUR_WINDOWTEXT. On a live appearance switch that
+    // system color is still resolved against the previous NSAppearance, leaving
+    // default-value labels near-black on the dark panel (and vice versa). Mirror the
+    // Linux/Windows behavior so switching light<->dark recolors them correctly.
+    m_color_label_default = is_dark_mode ? wxColour(250, 250, 250) : m_color_label_sys;
 #endif
     m_color_window_default          = is_dark_mode ? wxColour(43, 43, 43)   : wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
     StateColor::SetDarkMode(is_dark_mode);

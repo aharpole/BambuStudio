@@ -24,6 +24,7 @@
 #include "3DScene.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/PresetBundle.hpp"
+#include "libslic3r/Log.hpp"
 // clang-format on
 
 #include "FilamentBitmapUtils.hpp"
@@ -166,6 +167,14 @@ ModelPreview::ModelPreview(wxWindow *parent) : wxWindow(parent, wxID_ANY), m_cam
     const auto      ogl  = wxGetApp().get_opengl_manager();
     const EMSAAType msaa = ogl->is_fxaa_enabled() ? EMSAAType::Disabled : ogl->get_msaa_type();
     m_canvas             = OpenGLManager::create_wxglcanvas(*this, msaa);
+    if (m_canvas == nullptr) {
+        // The system could not grant another OpenGL surface (e.g. too many windows/previews open).
+        // Leave this preview as a blank panel rather than dereferencing the null canvas: on_paint()
+        // and sync_camera() already bail out when m_canvas is null, and the event handlers below are
+        // never bound, so nothing tries to draw.
+        BOOST_LOG_TRIVIAL(error) << "ModelPreview: could not create its GL canvas; the preview will stay blank.";
+        return;
+    }
     m_ctx                = ogl->init_glcontext(*m_canvas);
 
     auto *s = new wxBoxSizer(wxVERTICAL);
@@ -195,7 +204,7 @@ void ModelPreview::set_scene(std::shared_ptr<PreviewScene> scene, bool reframe)
     m_scene = std::move(scene);
     // A colour-only swap keeps the current camera; a first scene still frames (m_framed starts false).
     if (reframe) m_framed = false;
-    m_canvas->Refresh();
+    if (m_canvas) m_canvas->Refresh();
 }
 
 Camera &ModelPreview::camera() { return *m_camera; }

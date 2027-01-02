@@ -865,7 +865,27 @@ wxGLCanvas* OpenGLManager::create_wxglcanvas(wxWindow& parent, EMSAAType msaa_ty
     if (! can_multisample())
         attribList[12] = 0;
 
-    return new wxGLCanvas(&parent, wxID_ANY, attribList, wxDefaultPosition, wxDefaultSize, wxWANTS_CHARS);
+    wxGLCanvas* canvas = new wxGLCanvas(&parent, wxID_ANY, attribList, wxDefaultPosition, wxDefaultSize, wxWANTS_CHARS);
+
+#ifdef __APPLE__
+    // On macOS a wxGLCanvas whose creation failed - e.g. the window server refused another
+    // hardware OpenGL surface once enough document windows are open - is still returned as a
+    // live C++ object, but with no native peer (wxWindowMac::DoCreate bails out before SetPeer).
+    // Using such a canvas (adding it to a sizer, querying its size) dereferences the null peer
+    // and crashes. GetHandle() returns null exactly in that case, so reject it here and hand the
+    // caller a null pointer, which every caller already has to be able to cope with.
+    //
+    // Scoped to macOS deliberately: on GTK a freshly created, not-yet-realized canvas legitimately
+    // has a null native handle, so this check would wrongly reject good canvases there.
+    if (canvas != nullptr && canvas->GetHandle() == nullptr) {
+        BOOST_LOG_TRIVIAL(error) << "create_wxglcanvas: the new GL canvas has no native peer "
+                                    "(the system refused another OpenGL surface); returning null.";
+        delete canvas;
+        canvas = nullptr;
+    }
+#endif
+
+    return canvas;
 }
 
 void OpenGLManager::set_cut_plane_color(ColorRGBA color) {

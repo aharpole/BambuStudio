@@ -512,7 +512,8 @@ DPIFrame(NULL, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, BORDERLESS_FRAME_
     Bind(wxEVT_CLOSE_WINDOW, [this](wxCloseEvent& event) {
         BOOST_LOG_TRIVIAL(info) << "mainframe received close_widow event";
         wxGetApp().activate_document_window(this);
-        if (event.CanVeto() && m_plater->get_view3D_canvas3D()->get_gizmos_manager().is_in_editing_mode(true)) {
+        GLCanvas3D *view3D_canvas = m_plater != nullptr ? m_plater->get_view3D_canvas3D() : nullptr;
+        if (event.CanVeto() && view3D_canvas != nullptr && view3D_canvas->get_gizmos_manager().is_in_editing_mode(true)) {
             // prevents to open the save dirty project dialog
             event.Veto();
             BOOST_LOG_TRIVIAL(info) << "cancelled by gizmo in editing";

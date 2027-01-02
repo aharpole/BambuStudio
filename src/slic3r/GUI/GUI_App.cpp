@@ -1260,10 +1260,17 @@ void GUI_App::run_deferred_gl_init()
     PERF_TRACE("startup.load_gl_resources.deferred");
     if (is_editor())
         mainframe->select_tab(size_t(0));
-    plater_->canvas3D()->enable_render(false);
+
+    // Same category of failure as in create_document_window: if the GL canvas could not be
+    // created there is nothing to activate, and dereferencing the null canvas would crash.
+    auto *gl = plater_->canvas3D();
+    if (gl == nullptr) {
+        BOOST_LOG_TRIVIAL(error) << "load_gl_resources: the plater has no GL canvas; skipping GL post-init.";
+        return;
+    }
+    gl->enable_render(false);
     plater_->select_view_3D("3D");
 
-    auto *gl   = plater_->canvas3D();
     auto *wxgl = gl->get_wxglcanvas();
     bool  shown   = wxgl && wxgl->IsShownOnScreen();
     bool  current = gl->make_current_for_postinit();
@@ -1826,6 +1833,40 @@ void GUI_App::rehome_printhost_job_queue(MainFrame *departing_window)
 
 MainFrame *GUI_App::create_document_window(const wxArrayString &files)
 {
+    // Open the requested file(s) in a fresh, independent process. start_new_slicer with
+    // single_instance=false spawns another instance that keeps its own window rather than
+    // forwarding the request back into this (over-budget) process. Used by both the
+    // proactive window cap below and the reactive OpenGL-budget fallback further down.
+    auto spill_to_new_process = [&files]() {
+        std::vector<wxString> spill_files;
+        spill_files.reserve(files.size());
+        for (size_t i = 0; i < files.size(); ++i)
+            spill_files.push_back(files[i]);
+        start_new_slicer(spill_files, false);
+    };
+
+    // In single-instance mode the user explicitly asked for one process, so never spill;
+    // fall back to the informative dialog if the OpenGL budget is exhausted.
+    const bool single_instance = app_config != nullptr
+        && app_config->get("app", "single_instance") == "true";
+
+    // Proactive process spill: when this process already hosts the configured number of
+    // document windows, host the new one in a separate process instead of adding another
+    // GL-heavy window here. "max_document_windows_per_process" = 0 (default) disables the
+    // proactive cap and leaves only the reactive, budget-exhaustion spill below. Setting
+    // it to 1 keeps a single window per process (classic one-process-per-window).
+    int max_windows = 0;
+    if (app_config != nullptr) {
+        try { max_windows = std::stoi(app_config->get("app", "max_document_windows_per_process")); }
+        catch (...) { max_windows = 0; }
+    }
+    if (!single_instance && max_windows > 0 && int(m_document_windows.count()) >= max_windows) {
+        BOOST_LOG_TRIVIAL(info) << "create_document_window: window cap (" << max_windows
+                                << ") reached; opening this window in a separate process.";
+        spill_to_new_process();
+        return nullptr;
+    }
+
     std::unique_ptr<PresetBundle> document_preset_bundle;
     if (m_preset_catalog != nullptr)
         document_preset_bundle = std::make_unique<PresetBundle>(*m_preset_catalog);
@@ -1844,6 +1885,57 @@ MainFrame *GUI_App::create_document_window(const wxArrayString &files)
         m_backup_window = nullptr;
     }
     MainFrame *document_window = new MainFrame(std::move(document_preset_bundle));
+
+    // If the system could not grant this window its OpenGL canvases - typically because too many
+    // document windows are already open and the window server refuses another hardware GL surface -
+    // the 3D, preview and assembly views were built without a canvas (create_wxglcanvas returned
+    // null and their init() bailed out). Such a window cannot function and touching the missing
+    // canvases later would crash, so discard it now and tell the user instead of building and
+    // showing a broken window. The MainFrame constructor already pointed the application-wide
+    // plater_ at this window, so restore the pointers to the previously active window first.
+    Plater *doc_plater = document_window->plater();
+    const bool gl_canvases_ready = doc_plater != nullptr
+        && doc_plater->get_view3D_canvas3D() != nullptr
+        && doc_plater->get_preview_canvas3D() != nullptr
+        && doc_plater->get_assmeble_canvas3D() != nullptr;
+    if (!gl_canvases_ready) {
+        BOOST_LOG_TRIVIAL(error) << "create_document_window: a new window's OpenGL canvases could not "
+                                    "be created; discarding the window and keeping the existing ones.";
+        if (MainFrame *previous = m_document_windows.active())
+            // Re-point plater_/preset_bundle/tabs at the window that was active before, and re-arm
+            // its backup worker (this window never reached activate_document_window / the registry).
+            activate_document_window(previous);
+        else {
+            // No other window to fall back on: leave nothing dangling at the window going away.
+            mainframe      = nullptr;
+            plater_        = nullptr;
+            preset_bundle  = m_preset_catalog;
+            tabs_list.clear();
+            model_tabs_list.clear();
+            plate_tab      = nullptr;
+        }
+        document_window->Destroy();
+
+        // Reactive process spill: the in-process OpenGL budget is exhausted, but a
+        // separate process has its own budget. That is exactly how the app behaved
+        // before in-process document windows existed (one process per window), so
+        // rather than refuse the window, spawn a fresh instance to host it.
+        if (!single_instance) {
+            BOOST_LOG_TRIVIAL(info) << "create_document_window: OpenGL budget reached; spilling this "
+                                       "window into a separate process.";
+            spill_to_new_process();
+            return nullptr;
+        }
+
+        MessageDialog(nullptr,
+                      _L("Could not open another window because the system ran out of graphics "
+                         "resources. Please close one or more open windows and try again."),
+                      _L("BambuStudio"),
+                      wxICON_ERROR | wxOK)
+            .ShowModal();
+        return nullptr;
+    }
+
     activate_document_window(document_window);
     document_window->select_tab(size_t(MainFrame::tp3DEditor));
     document_window->plater()->sidebar().obj_list()->init();
@@ -1863,7 +1955,7 @@ MainFrame *GUI_App::create_document_window(const wxArrayString &files)
     // reload_scene() does nothing until the canvas is initialized, so a file loaded before the
     // first paint would stay invisible. load_gl_resources() does this for the first window.
     GLCanvas3D *canvas = document_window->plater()->canvas3D();
-    if (canvas->make_current_for_postinit() && init_opengl())
+    if (canvas != nullptr && canvas->make_current_for_postinit() && init_opengl())
         canvas->init();
 
     if (!files.empty())
